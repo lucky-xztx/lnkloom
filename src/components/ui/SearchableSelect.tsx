@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { scoreMatch } from '../../utils/fuzzySearch';
@@ -34,21 +34,20 @@ const labelForCustom = (text: string) => `使用自定义：${text}`;
 
 export function SearchableSelect({ value, options, onChange, ariaLabel, searchable = true, searchPlaceholder = '输入名称或缩写…',
   allowCustom = false, canUseCustom, customLabel = labelForCustom, placement = 'bottom', compact, className }: Props) {
-  const id = useId();
-  const listId = `${id}-list`;
-  const trigger = useRef<HTMLButtonElement>(null);
+  const listId = `${useId()}-list`;
+  const trigger = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const returnFocusOnClose = useRef(false);
-  const pendingEnter = useRef<SelectOption | null>(null);
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  const [inputText, setInputText] = useState('');
+  const [filtering, setFiltering] = useState(false);
   const [active, setActive] = useState(0);
   const [position, setPosition] = useState<Position | null>(null);
   const current = options.find((option) => option.value === value);
+  const currentLabel = current?.label ?? value;
   const dialog = open ? trigger.current?.closest('dialog') : null;
-  const term = query.trim();
+  const term = filtering ? inputText.trim() : '';
 
   const results = useMemo(() => {
     const filtered = term ? options.map((option) => ({
@@ -64,30 +63,30 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
   const focused = Math.max(0, Math.min(active, results.length - 1));
   const activeId = open && results.length ? `${listId}-${focused}` : undefined;
 
-  const close = useCallback((returnFocus: boolean) => {
-    returnFocusOnClose.current = returnFocus;
-    pendingEnter.current = null;
+  const close = useCallback(() => {
     setOpen(false);
+    setFiltering(false);
     setPosition(null);
   }, []);
 
-  useLayoutEffect(() => {
-    if (!open && returnFocusOnClose.current) {
-      returnFocusOnClose.current = false;
-      // Let the activating key event finish before focusing a native button.
-      const frame = requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
-      return () => cancelAnimationFrame(frame);
-    }
-  }, [open]);
-
   function show() {
-    setQuery('');
+    setInputText(currentLabel);
+    setFiltering(false);
     setActive(Math.max(0, options.findIndex((option) => option.value === value)));
     setOpen(true);
+    input.current?.focus({ preventScroll: true });
   }
 
+  useLayoutEffect(() => {
+    if (!open || filtering || !searchable) return;
+    // The pointer click can still place the caret before the next paint.
+    input.current?.select();
+    const frame = requestAnimationFrame(() => input.current?.select());
+    return () => cancelAnimationFrame(frame);
+  }, [filtering, open, searchable]);
+
   function choose(option: SelectOption) {
-    close(true);
+    close();
     if (option.value !== value) onChange(option.value);
   }
 
@@ -95,9 +94,9 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
     if (!open) return;
     let frame = 0;
     function update() {
-      const button = trigger.current;
-      if (!button) return;
-      const anchor = button.getBoundingClientRect();
+      const field = trigger.current;
+      if (!field) return;
+      const anchor = field.getBoundingClientRect();
       const bounds = dialog?.getBoundingClientRect();
       const leftEdge = Math.max(0, bounds?.left ?? 0) + edge;
       const rightEdge = Math.min(window.innerWidth, bounds?.right ?? window.innerWidth) - edge;
@@ -124,10 +123,9 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
     }
     function dismiss(event: PointerEvent) {
       if (!(event.target instanceof Node) || trigger.current?.contains(event.target) || popup.current?.contains(event.target)) return;
-      close(false);
+      close();
     }
     update();
-    (searchable ? input.current : list.current)?.focus({ preventScroll: true });
     document.addEventListener('pointerdown', dismiss, true);
     window.addEventListener('scroll', schedule, true);
     window.addEventListener('resize', schedule);
@@ -137,7 +135,7 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
       window.removeEventListener('scroll', schedule, true);
       window.removeEventListener('resize', schedule);
     };
-  }, [close, dialog, open, placement, searchable]);
+  }, [close, dialog, open, placement]);
 
   useLayoutEffect(() => {
     if (!open || !list.current) return;
@@ -151,49 +149,50 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
     }
   }, [focused, open, position?.maxHeight, results]);
 
-  function handleKey(event: KeyboardEvent<HTMLDivElement>) {
+  function handleKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Escape' && !open) return;
     event.stopPropagation();
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (event.key === 'Tab') { close(true); return; }
-    if (event.key === 'Escape') { event.preventDefault(); close(true); return; }
+    if (event.key === 'Tab') { if (open) close(); return; }
+    if (event.key === 'Escape') { event.preventDefault(); close(); return; }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      if (results.length) setActive((focused + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length);
+      if (!open) show();
+      else if (results.length) setActive((focused + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      if (!event.repeat) pendingEnter.current = results[focused] ?? null;
+      if (open && !event.repeat && results[focused]) choose(results[focused]);
     }
   }
 
-  function handleKeyUp(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== 'Enter') return;
-    event.stopPropagation();
-    event.preventDefault();
-    const chosen = pendingEnter.current;
-    pendingEnter.current = null;
-    if (chosen && !event.nativeEvent.isComposing) choose(chosen);
-  }
-
   return <>
-    <button ref={trigger} type="button" className={`searchable-trigger${compact ? ' searchable-compact' : ''}${className ? ` ${className}` : ''}`}
-      aria-label={ariaLabel} title={current?.label ?? value} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
-      onClick={(event) => { event.stopPropagation(); if (open) close(true); else show(); }}
-      onKeyDown={(event) => {
-        if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); event.stopPropagation(); show(); }
-      }}>
+    <div ref={trigger} className={`searchable-trigger${compact ? ' searchable-compact' : ''}${className ? ` ${className}` : ''}`}
+      data-expanded={open} onMouseDown={(event) => event.stopPropagation()}
+      onClick={(event) => { event.stopPropagation(); if (!open) show(); }}>
       {current?.swatch && <span className="searchable-swatch" style={{ backgroundColor: current.swatch }} aria-hidden="true" />}
-      <span className="searchable-value">{current?.label ?? value}</span><ChevronDown size={12} aria-hidden="true" />
-    </button>
+      <span className="searchable-input-wrap">
+        <span aria-hidden="true" className="searchable-sizer">{currentLabel}</span>
+        <input ref={input} className="searchable-input" role="combobox" aria-label={ariaLabel} title={currentLabel}
+          value={open ? inputText : currentLabel} readOnly={!searchable} aria-autocomplete={searchable ? 'list' : 'none'}
+          aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-activedescendant={activeId}
+          size={1} autoComplete="off" spellCheck={false} placeholder={searchPlaceholder}
+          onChange={(event) => {
+            setInputText(event.currentTarget.value);
+            setFiltering(true);
+            setActive(0);
+            setOpen(true);
+          }}
+          onFocus={(event) => { if (!open && searchable) event.currentTarget.select(); }}
+          onKeyDown={handleKey}
+          onBlur={(event) => { if (open && !popup.current?.contains(event.relatedTarget)) close(); }} />
+      </span>
+      <span className="searchable-chevron" aria-hidden="true" onMouseDown={(event) => event.preventDefault()}
+        onClick={(event) => { event.stopPropagation(); if (open) close(); else show(); }}><ChevronDown size={12} /></span>
+    </div>
     {open && createPortal(<div ref={popup} className="searchable-popover" data-dialog={Boolean(dialog)} data-above={position?.above}
       style={position ? { left: position.left, top: position.top, width: position.width, maxHeight: position.maxHeight } : { opacity: 0 }}
-      onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()} onKeyDown={handleKey} onKeyUp={handleKeyUp}>
-      {searchable && <div className="searchable-search"><Search size={14} aria-hidden="true" />
-        <input ref={input} value={query} onChange={(event) => { setQuery(event.currentTarget.value); setActive(0); }}
-          placeholder={searchPlaceholder} role="combobox" aria-label={`搜索${ariaLabel}`} aria-autocomplete="list"
-          aria-expanded="true" aria-controls={listId} aria-activedescendant={activeId} spellCheck={false} autoComplete="off" />
-      </div>}
-      <div id={listId} ref={list} role="listbox" className="searchable-list" aria-label={ariaLabel}
-        tabIndex={searchable ? undefined : -1} aria-activedescendant={searchable ? undefined : activeId}>
+      onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
+      <div id={listId} ref={list} role="listbox" className="searchable-list" aria-label={ariaLabel}>
         {results.map((option, i) => <div key={option.value} id={`${listId}-${i}`} className="searchable-option" data-active={i === focused}
           role="option" title={option.label} aria-selected={option.value === value} onMouseDown={(event) => event.preventDefault()}
           onMouseMove={() => setActive(i)} onClick={() => choose(option)}>
