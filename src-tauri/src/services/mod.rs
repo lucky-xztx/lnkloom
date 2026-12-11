@@ -1,3 +1,4 @@
+pub mod ai_service;
 pub mod asset_service;
 pub mod data_dir_service;
 pub mod export_service;

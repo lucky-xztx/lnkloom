@@ -1,0 +1,32 @@
+.desk-pet { position: relative; }
+.pomodoro-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 8px; margin-block: 3px 0; }
+.pomodoro-phase { border-radius: var(--ink-pill-radius); background: var(--ink-accent-soft); color: var(--ink-accent-ink); padding: 1px 6px; }
+.pomodoro-phase[data-phase='short'], .pomodoro-phase[data-phase='long'] { background: var(--ink-control-track); color: var(--ink-fg); }
+.pomodoro-popover {
+  position: absolute; z-index: 3; inset: auto 0 calc(100% + 6px); display: grid; gap: 6px;
+  max-block-size: min(62vh, 22rem); overflow: auto; padding: 8px; border: 1px solid var(--ink-glass-border);
+  border-radius: var(--ink-card-radius); color: var(--ink-fg); background: var(--ink-surface);
+  box-shadow: var(--ink-liquid-rim), var(--ink-shadow);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .pomodoro-popover { background: var(--ink-liquid-sheen) var(--ink-overlay-bg); -webkit-backdrop-filter: var(--ink-blur); backdrop-filter: var(--ink-blur); }
+}
+.pomodoro-choices { display: flex; flex-wrap: wrap; gap: 4px; }
+.pomodoro-choices button { flex: 1 0 max-content; min-block-size: 24px; padding: 2px 5px; border: 1px solid var(--ink-border); border-radius: var(--ink-control-radius); }
+.pomodoro-choices button[aria-pressed='true'], .pomodoro-choices button:not(:disabled):hover { color: var(--ink-accent-ink); background: var(--ink-accent-soft); }
+.pomodoro-popover > p { color: var(--ink-muted); }
+.pomodoro-more > summary { padding: 5px 2px; color: var(--ink-accent-ink); cursor: pointer; }
+.pomodoro-more .settings-group-header { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pomodoro-more .settings-card { border: 0; background: none; border-radius: 0; }
+.pomodoro-more .setting-row { gap: 6px; padding: 7px 2px; }
+.pomodoro-more .range-slider { min-width: 0; }
+.pomodoro-settings .control-caption > label { font-size: 13.5px; font-weight: 600; }
+.pomodoro-number, .pomodoro-sound-select, .pomodoro-message {
+  min-inline-size: 0; padding: 4px 7px; color: var(--ink-fg); background: var(--ink-surface);
+  border: 1px solid var(--ink-border); border-radius: var(--ink-control-radius);
+}
+.pomodoro-number { inline-size: 5.5em; font-variant-numeric: tabular-nums; }
+.pomodoro-sound-row, .pomodoro-permission-row { flex-wrap: wrap; }
+.pomodoro-sound-actions, .pomodoro-preview { display: flex; gap: 5px; align-items: center; }
+.pomodoro-message-row { align-items: stretch; flex-direction: column; gap: 6px; }
+.pomodoro-message { inline-size: 100%; resize: vertical; }

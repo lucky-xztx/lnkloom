@@ -142,7 +142,7 @@ function insertMediaEmbed() {
   state.insertMarkdown(markdown);
 }
 
-function buildEntries(target: MenuTarget, editLink: (editor: Editor) => void, pasteRich?: (editor: Editor) => Promise<void>): Entry[] {
+function buildEntries(target: MenuTarget, editLink: (editor: Editor) => void, pasteRich?: (editor: Editor) => Promise<void>, openAi?: () => void): Entry[] {
   const editor = 'editor' in target ? target.editor : null;
   const source = 'textarea' in target ? target.textarea : null;
   const command = (rich: (editor: Editor) => void, plain: (source: HTMLTextAreaElement) => void): (() => void) =>
@@ -224,6 +224,7 @@ function buildEntries(target: MenuTarget, editLink: (editor: Editor) => void, pa
       } },
     ]},
     null,
+    ...(openAi ? [{ label: 'AI 排版…', shortcut: `${modifier}⇧L`, run: openAi }] : []),
     { label: mode === 'rich' ? '切换到源码' : '切换到所见即所得', shortcut: `${modifier}/`, run: () => setMode(mode === 'rich' ? 'source' : 'rich') },
     { label: '专注模式', active: settings.focusMode, run: () => update({ focusMode: !settings.focusMode }) },
     { label: '打字机模式', active: settings.typewriterMode, run: () => update({ typewriterMode: !settings.typewriterMode }) },
@@ -235,14 +236,14 @@ function focusTarget(target: MenuTarget) {
   else if (target.textarea.isConnected) target.textarea.focus({ preventScroll: true });
 }
 
-export function EditorContextMenu({ target, point, onClose, onEditLink, onPasteRich }: {
-  target: MenuTarget; point: MenuPoint; onClose: () => void; onEditLink: (editor: Editor) => void; onPasteRich?: (editor: Editor) => Promise<void>;
+export function EditorContextMenu({ target, point, onClose, onEditLink, onPasteRich, onAiLayout }: {
+  target: MenuTarget; point: MenuPoint; onClose: () => void; onEditLink: (editor: Editor) => void; onPasteRich?: (editor: Editor) => Promise<void>; onAiLayout?: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const submenu = useRef<HTMLDivElement>(null);
   const anchor = useRef<HTMLButtonElement | null>(null);
   const [group, setGroup] = useState<Group | null>(null);
-  const entries = buildEntries(target, onEditLink, onPasteRich);
+  const entries = buildEntries(target, onEditLink, onPasteRich, onAiLayout);
 
   useLayoutEffect(() => {
     const menu = root.current;

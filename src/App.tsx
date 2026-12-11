@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { BookOpen, CodeXml, FilePlus2, FolderOpen, PanelLeft, Save, Search, Settings2, X } from 'lucide-react';
+import { BookOpen, CodeXml, FilePlus2, FolderOpen, PanelLeft, Save, Search, Settings2, Sparkles, X } from 'lucide-react';
 import { isDesktop } from './bridge/tauri';
 import { MarkdownEditor } from './components/Editor/MarkdownEditor';
 import type { FindRequest } from './components/Editor/FindReplaceBar';
@@ -10,9 +10,11 @@ import { FileExportMenu } from './components/Window/FileExportMenu';
 import { Sidebar } from './components/Sidebar/Sidebar';
 import { StatusBar } from './components/StatusBar/StatusBar';
 import { useWindowMaximized, WindowControls } from './components/Window/WindowControls';
-import { useEditorStore } from './stores/useEditorStore';
+import type { SettingsCategory } from './components/Settings/SettingsModal';
+import { useEditorStore, type LayoutSnapshot } from './stores/useEditorStore';
 import { useSettingsStore, watchTransparencyPreference } from './stores/useSettingsStore';
 
+const AiLayoutModal = lazy(() => import('./components/Editor/AiLayoutModal'));
 const SettingsModal = lazy(() => import('./components/Settings/SettingsModal'));
 
 function useAutoSave() {
@@ -37,13 +39,20 @@ function useAutoSave() {
 export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsPresented, setSettingsPresented] = useState(false);
+  const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('appearance');
+  const [layout, setLayout] = useState<LayoutSnapshot | null>(null);
+  const openSettings = (category: SettingsCategory = 'appearance') => { setSettingsCategory(category); setSettingsOpen(true); };
+  const openAiLayout = useCallback(() => {
+    const { documentId, mode, path, busy, editingLocked, flushRichContent } = useEditorStore.getState();
+    if (!busy && !editingLocked && !settingsOpen && !settingsPresented) setLayout({ documentId, mode, path, content: flushRichContent() });
+  }, [settingsOpen, settingsPresented]);
   const [find, setFind] = useState<FindRequest | null>(null);
   const [workspaceSearch, setWorkspaceSearch] = useState<WorkspaceSearchRequest | null>(null);
   const closeFind = useCallback(() => setFind(null), []);
   const openFind = useCallback((replace: boolean) => setFind((previous) => ({ replace, revision: (previous?.revision ?? 0) + 1 })), []);
   useEffect(() => { if (settingsOpen) setSettingsPresented(true); }, [settingsOpen]);
-  const editor = useEditorStore(useShallow(({ path, dirty, busy, mode, notice, feedback, newDocument, openDocument, save, setMode, clearNotice }) =>
-    ({ path, dirty, busy, mode, notice, feedback, newDocument, openDocument, save, setMode, clearNotice })));
+  const editor = useEditorStore(useShallow(({ path, dirty, busy, editingLocked, mode, notice, feedback, newDocument, openDocument, save, setMode, clearNotice }) =>
+    ({ path, dirty, busy, editingLocked, mode, notice, feedback, newDocument, openDocument, save, setMode, clearNotice })));
   const { showSidebar, showStatusBar, error, update } = useSettingsStore(useShallow(({ settings, error, update }) =>
     ({ showSidebar: settings.showSidebar, showStatusBar: settings.showStatusBar, error, update })));
   useAutoSave();
@@ -79,8 +88,10 @@ export default function App() {
       const e = useEditorStore.getState();
       const s = useSettingsStore.getState();
       const key = event.key.toLowerCase();
-      if (key === ',' && !event.shiftKey) { event.preventDefault(); setSettingsOpen((open) => !open); return; }
-      if (settingsOpen) return;
+      if (layout) return;
+      if (key === ',' && !event.shiftKey) { event.preventDefault(); setSettingsCategory('appearance'); setSettingsOpen((open) => !open); return; }
+      if (settingsOpen || settingsPresented) return;
+      if (key === 'l' && event.shiftKey) { event.preventDefault(); openAiLayout(); return; }
       if (key === 's') { event.preventDefault(); void (event.shiftKey ? e.saveAs() : e.save()); }
       if (key === 'p' && !event.shiftKey) { event.preventDefault(); void e.exportDocument('pdf'); }
       if (key === 'f' || key === 'h') {
@@ -96,7 +107,7 @@ export default function App() {
     };
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [settingsOpen, openFind]);
+  }, [settingsOpen, settingsPresented, layout, openFind, openAiLayout]);
 
   return <div className="app-shell" data-desktop={isDesktop} data-maximized={maximized}>
     <header className="app-header" data-tauri-drag-region="deep">
@@ -112,9 +123,10 @@ export default function App() {
           <button className="icon-button" aria-label="打开文档" disabled={editor.busy} title="打开文档" onClick={() => void editor.openDocument()}><FolderOpen size={17} /></button>
           <button className="icon-button" aria-label="保存文档" disabled={editor.busy} title="保存 (Ctrl / ⌘ + S)" onClick={() => void editor.save()}><Save size={17} /></button>
           <FileExportMenu disabled={editor.busy} />
+          <button className="icon-button" aria-label="AI 排版" title="AI 排版 (Ctrl / ⌘ + Shift + L)" disabled={editor.busy || editor.editingLocked} onClick={openAiLayout}><Sparkles size={17} /></button>
           <button className="icon-button" aria-label="查找与替换" aria-pressed={Boolean(find)} title="查找 / 替换 (Ctrl / ⌘ + F / H)" onClick={() => find ? closeFind() : openFind(false)}><Search size={17} /></button>
           <button className="icon-button" aria-label="源码模式" aria-pressed={editor.mode === 'source'} title="切换源码 (Ctrl / ⌘ + /)" onClick={() => editor.setMode(editor.mode === 'rich' ? 'source' : 'rich')}><CodeXml size={18} /></button>
-          <button className="icon-button" aria-label="写作设置" title="设置 (Ctrl / ⌘ + ,)" onClick={() => setSettingsOpen(true)}><Settings2 size={17} /></button>
+          <button className="icon-button" aria-label="写作设置" title="设置 (Ctrl / ⌘ + ,)" onClick={() => openSettings()}><Settings2 size={17} /></button>
         </div>
         {!macTitleBar && <WindowControls platform="windows" maximized={maximized} />}
       </div>
@@ -124,13 +136,16 @@ export default function App() {
       <div className="editor-pane">
         {(notice || error) && <div role="status" className="notice"><span>{notice ?? error}</span>
           {notice ? <button className="icon-button" aria-label="关闭提示" onClick={editor.clearNotice}><X size={15} /></button>
-            : <button className="subtle-button" onClick={() => setSettingsOpen(true)}>打开设置</button>}</div>}
-        <MarkdownEditor find={find} closeFind={closeFind} />
+            : <button className="subtle-button" onClick={() => openSettings()}>打开设置</button>}</div>}
+        <MarkdownEditor find={find} closeFind={closeFind} openAiLayout={openAiLayout} />
       </div>
     </main>
-    {showStatusBar && <StatusBar onSettings={() => setSettingsOpen(true)} />}
+    {showStatusBar && <StatusBar onSettings={() => openSettings()} />}
+    {layout && <Suspense fallback={null}>
+      <AiLayoutModal snapshot={layout} onClose={() => setLayout(null)} onOpenAiSettings={() => { setLayout(null); openSettings('ai'); }} />
+    </Suspense>}
     {(settingsOpen || settingsPresented) && <Suspense fallback={null}>
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onExited={() => setSettingsPresented(false)} />
+      <SettingsModal open={settingsOpen} initialCategory={settingsCategory} onClose={() => setSettingsOpen(false)} onExited={() => setSettingsPresented(false)} />
     </Suspense>}
   </div>;
 }

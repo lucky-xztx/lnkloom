@@ -1,3 +1,16 @@
+export type AiProvider = 'openai' | 'claude';
+export type AiLayoutPreset = 'auto' | 'tech-note' | 'article' | 'study-summary' | 'meeting-brief' | 'clean-only';
+export type PomodoroSound = 'chime' | 'bell' | 'wood' | 'digital' | 'none';
+
+export const aiPresets: Record<AiLayoutPreset, string> = {
+  auto: '智能推荐', 'tech-note': '技术笔记', article: '文章', 'study-summary': '学习总结',
+  'meeting-brief': '会议纪要', 'clean-only': '只清理格式',
+};
+export const aiDefaults = {
+  openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', name: 'OpenAI 兼容' },
+  claude: { baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-20250514', name: 'Claude / Anthropic' },
+};
+
 export type EditorMode = 'rich' | 'source';
 export type LineEnding = 'preserve' | 'lf' | 'crlf';
 export type FrameRateLimit = 'auto' | '60' | '30' | 'off';
@@ -70,6 +83,21 @@ export interface AppSettings {
   assetsFolderName: string;
   frameRateLimit: FrameRateLimit;
   tempDataDir: string;
+  aiProvider: AiProvider;
+  aiBaseUrl: string;
+  aiModel: string;
+  aiDefaultPreset: AiLayoutPreset;
+  aiCustomPrompt: string;
+  pomodoroFocusMinutes: number;
+  pomodoroShortBreakMinutes: number;
+  pomodoroLongBreakMinutes: number;
+  pomodoroLongBreakInterval: number;
+  pomodoroAutoStartBreak: boolean;
+  pomodoroAutoStartFocus: boolean;
+  pomodoroSound: PomodoroSound;
+  pomodoroVolume: number;
+  pomodoroNotify: boolean;
+  pomodoroCustomMessage: string;
 }
 
 export const defaultSettings: AppSettings = {
@@ -81,4 +109,31 @@ export const defaultSettings: AppSettings = {
   autoSave: false, autoSaveDelayMs: 800, spellCheck: false, typewriterMode: false,
   focusMode: false, tabSize: 2, lineEnding: 'preserve',
   imageInsertStrategy: 'relative', assetsFolderName: 'assets', frameRateLimit: 'auto', tempDataDir: '',
+  aiProvider: 'openai', aiBaseUrl: '', aiModel: '', aiDefaultPreset: 'auto', aiCustomPrompt: '',
+  pomodoroFocusMinutes: 25, pomodoroShortBreakMinutes: 5, pomodoroLongBreakMinutes: 15,
+  pomodoroLongBreakInterval: 4, pomodoroAutoStartBreak: false, pomodoroAutoStartFocus: false,
+  pomodoroSound: 'chime', pomodoroVolume: 70, pomodoroNotify: true, pomodoroCustomMessage: '',
 };
+
+export function normalizeFeatureSettings(settings: AppSettings): AppSettings {
+  const limit = (value: number, min: number, max: number, fallback: number) =>
+    Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
+  const text = (value: unknown, max: number) => typeof value === 'string' ? [...value.trim()].slice(0, max).join('') : '';
+  return {
+    ...settings,
+    aiProvider: settings.aiProvider === 'claude' ? 'claude' : 'openai',
+    aiBaseUrl: text(settings.aiBaseUrl, 2048), aiModel: text(settings.aiModel, 200),
+    aiDefaultPreset: Object.hasOwn(aiPresets, settings.aiDefaultPreset) ? settings.aiDefaultPreset : 'auto',
+    aiCustomPrompt: text(settings.aiCustomPrompt, 1000),
+    pomodoroFocusMinutes: limit(settings.pomodoroFocusMinutes, 1, 180, 25),
+    pomodoroShortBreakMinutes: limit(settings.pomodoroShortBreakMinutes, 1, 60, 5),
+    pomodoroLongBreakMinutes: limit(settings.pomodoroLongBreakMinutes, 1, 90, 15),
+    pomodoroLongBreakInterval: limit(settings.pomodoroLongBreakInterval, 2, 10, 4),
+    pomodoroSound: ['chime', 'bell', 'wood', 'digital', 'none'].includes(settings.pomodoroSound) ? settings.pomodoroSound : 'chime',
+    pomodoroVolume: limit(settings.pomodoroVolume, 0, 100, 70),
+    pomodoroAutoStartBreak: settings.pomodoroAutoStartBreak === true,
+    pomodoroAutoStartFocus: settings.pomodoroAutoStartFocus === true,
+    pomodoroNotify: settings.pomodoroNotify !== false,
+    pomodoroCustomMessage: text(settings.pomodoroCustomMessage, 120),
+  };
+}

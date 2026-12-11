@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { desktop, isDesktop, windowActions, type BackdropMode } from '../bridge/tauri';
-import { defaultSettings, isValidAssetsFolderName, normalizeFontChoice, normalizeFrameRateLimit, normalizeThemeId, resolveCodeFont, resolveProseFont, type AppSettings, type SystemFont } from '../types/settings';
+import { defaultSettings, isValidAssetsFolderName, normalizeFeatureSettings, normalizeFontChoice, normalizeFrameRateLimit, normalizeThemeId, resolveCodeFont, resolveProseFont, type AppSettings, type SystemFont } from '../types/settings';
 import { applyMotionSettings } from '../utils/motion';
 import { builtinThemes, type ThemeMeta } from '../types/theme';
 
@@ -163,9 +163,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     if (settings.status === 'fulfilled') {
       const loaded = settings.value;
       const folder = loaded.assetsFolderName.trim();
-      set({ settings: { ...defaultSettings, ...loaded, theme: normalizeThemeId(loaded.theme), frameRateLimit: normalizeFrameRateLimit(loaded.frameRateLimit),
+      set({ settings: normalizeFeatureSettings({ ...defaultSettings, ...loaded, theme: normalizeThemeId(loaded.theme), frameRateLimit: normalizeFrameRateLimit(loaded.frameRateLimit),
         assetsFolderName: isValidAssetsFolderName(folder) ? folder : 'assets',
-        fontFamily: normalizeFontChoice(loaded.fontFamily, false), codeFontFamily: normalizeFontChoice(loaded.codeFontFamily, true) } });
+        fontFamily: normalizeFontChoice(loaded.fontFamily, false), codeFontFamily: normalizeFontChoice(loaded.codeFontFamily, true) }) });
     }
     if (themes.status === 'fulfilled') set({ themes: themes.value });
     const errors = results.flatMap((result) => result.status === 'rejected' ? [errorMessage(result.reason)] : []);
@@ -173,7 +173,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ error: errors.join('；') || null });
   },
   async update(patch) {
-    const settings = { ...get().settings, ...patch };
+    const settings = normalizeFeatureSettings({ ...get().settings, ...patch });
     set({ settings });
     const render = applySettings(settings);
     try {

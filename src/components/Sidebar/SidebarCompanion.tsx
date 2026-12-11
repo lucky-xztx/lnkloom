@@ -1,10 +1,13 @@
-import { CornerDownLeft, Pause, Play, RefreshCw, RotateCcw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { CornerDownLeft, Pause, Play, RefreshCw, RotateCcw, Settings2, X } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { formatQuoteMarkdown, getDailyQuoteIndex, writingQuotes } from '../../data/quotes';
 import { useEditorStore } from '../../stores/useEditorStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
+import { PomodoroSettings } from '../Settings/PomodoroSettings';
+import { pomodoroPhases, usePomodoro } from './usePomodoro';
+import '../../styles/pomodoro.css';
 
-const sessionSeconds = 25 * 60;
+const focusPresets = [15, 25, 45, 60] as const;
 const replies = ['摸到一只墨灵。', '喵。继续写，我在。', '今天也值得好好落笔。', '小憩一下，墨水不会跑。', '下一句，慢慢来。'];
 type Mood = 'typing' | 'saved' | 'petted';
 
@@ -22,22 +25,57 @@ function Cat({ reaction, focusing }: { reaction: Mood | null; focusing: boolean 
   </svg>;
 }
 
-function DeskPet({ visible }: { visible: boolean }) {
+function DeskPet({ visible, pomodoro }: { visible: boolean; pomodoro: ReturnType<typeof usePomodoro> }) {
+  const { phase, status, seconds, completions, count, toggle, reset, selectPhase, applyPreset } = pomodoro;
   const [reaction, setReaction] = useState<Mood | null>(null);
   const [reply, setReply] = useState(0);
-  const [seconds, setSeconds] = useState(sessionSeconds);
-  const [deadline, setDeadline] = useState<number | null>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const popoverId = useId();
+  const gear = useRef<HTMLButtonElement>(null);
+  const playPause = useRef<HTMLButtonElement>(null);
+  const popover = useRef<HTMLDivElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
   const timer = useRef<number | undefined>(undefined);
-  const running = deadline !== null;
+  const running = status === 'running';
+  const focusMinutes = useSettingsStore((state) => state.settings.pomodoroFocusMinutes);
+  const phaseName = pomodoroPhases.find(({ id }) => id === phase)!.label;
   const nextReply = useRef(0);
+  const previousCompletion = useRef(completions);
   const reactionRef = useRef<Mood | null>(null);
-  function react(mood: Mood, duration: number) {
+  const react = useCallback((mood: Mood, duration: number) => {
     reactionRef.current = mood;
     setReaction(mood);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => { reactionRef.current = null; setReaction(null); }, duration);
-  }
+  }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (previousCompletion.current !== completions && visible) react('saved', 2800);
+    previousCompletion.current = completions;
+  }, [completions, react, visible]);
+  useEffect(() => { if (!visible) setOptionsOpen(false); }, [visible]);
+  useEffect(() => {
+    if (!optionsOpen || !visible) return;
+    close.current?.focus();
+    const onOutside = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && !popover.current?.contains(target) && !gear.current?.contains(target)) setOptionsOpen(false);
+    };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      setOptionsOpen(false);
+      gear.current?.focus();
+    };
+    document.addEventListener('pointerdown', onOutside);
+    document.addEventListener('focusin', onOutside);
+    document.addEventListener('keydown', onEscape);
+    return () => {
+      document.removeEventListener('pointerdown', onOutside);
+      document.removeEventListener('focusin', onOutside);
+      document.removeEventListener('keydown', onEscape);
+    };
+  }, [optionsOpen, visible]);
   useEffect(() => {
     if (!visible) return;
     let lastTyping = -Infinity;
@@ -54,47 +92,44 @@ function DeskPet({ visible }: { visible: boolean }) {
       lastTyping = now;
       react('typing', 2200);
     });
-  }, [visible]);
-  useEffect(() => {
-    if (deadline === null) return;
-    const tick = () => {
-      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      setSeconds(remaining);
-      if (!remaining) {
-        setDeadline(null);
-        react('saved', 2800);
-        useEditorStore.getState().showFeedback('25 分钟专注完成。休息一下吧。');
-      }
-    };
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
-  }, [deadline]);
-  function toggle() {
-    if (deadline !== null) {
-      setSeconds(Math.max(1, Math.ceil((deadline - Date.now()) / 1000)));
-      setDeadline(null);
-    } else {
-      const duration = seconds || sessionSeconds;
-      setSeconds(duration);
-      setDeadline(Date.now() + duration * 1000);
-    }
-  }
+  }, [react, visible]);
   const label = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-  const caption = reaction === 'petted' ? replies[reply] : running ? '陪你专注这一小段。' : reaction === 'saved' ? '干得好，伸个懒腰。' : reaction === 'typing' ? '墨灵在听键盘声。' : '坐在纸边，陪你写。';
+  const toggleLabel = `${running ? '暂停' : '开始'}${phaseName}计时`;
+  const caption = reaction === 'petted' ? replies[reply] : reaction === 'saved' ? '干得好，伸个懒腰。' : running
+    ? phase === 'focus' ? '陪你专注这一小段。' : '一起伸个懒腰。'
+    : reaction === 'typing' ? '墨灵在听键盘声。' : '坐在纸边，陪你写。';
   return <div className="desk-pet" data-mood={reaction ?? (running ? 'focusing' : 'idle')}>
     <div className="companion-heading">
       <strong>墨灵</strong>
       <div className="focus-timer">
-        <button type="button" className="timer-toggle" aria-label={running ? '暂停专注计时' : '开始专注计时'} aria-pressed={running} title="25 分钟专注计时" onClick={toggle}>
-          {running ? <Pause size={11} /> : <Play size={11} />}<span>{label}</span>
+        <button type="button" ref={playPause} className="timer-toggle" aria-label={toggleLabel} aria-describedby={`${popoverId}-time`} aria-pressed={running} title={toggleLabel} onClick={toggle}>
+          {running ? <Pause size={11} aria-hidden="true" /> : <Play size={11} aria-hidden="true" />}<span id={`${popoverId}-time`}>{label}</span>
         </button>
-        {seconds !== sessionSeconds && <button type="button" className="icon-button" aria-label="重置专注计时" title="重置专注计时" onClick={() => { setDeadline(null); setSeconds(sessionSeconds); }}><RotateCcw size={12} /></button>}
+        {status !== 'idle' && <button type="button" className="icon-button" aria-label={`重置${phaseName}计时`} title={`重置${phaseName}计时`}
+          onClick={() => { reset(); playPause.current?.focus(); }}><RotateCcw size={12} /></button>}
+        <button type="button" ref={gear} className="icon-button" aria-label="番茄钟快捷设置" title="番茄钟快捷设置" aria-haspopup="dialog" aria-expanded={optionsOpen} aria-controls={optionsOpen ? popoverId : undefined}
+          onClick={() => setOptionsOpen((open) => !open)}><Settings2 size={14} /></button>
       </div>
     </div>
+    <div className="pomodoro-summary"><span className="pomodoro-phase" data-phase={phase}>{phaseName}{status === 'paused' ? ' · 已暂停' : ''}</span><span>今日专注 {count} 次</span></div>
     <div className="pet-body">
-      <button type="button" className="pet-button" aria-label="抚摸墨灵小猫" title="抚摸墨灵小猫" onClick={() => { setReply(nextReply.current++ % replies.length); react('petted', 2600); }}><Cat reaction={reaction} focusing={running} /></button>
+      <button type="button" className="pet-button" aria-label="抚摸墨灵小猫" title="抚摸墨灵小猫" onClick={() => { setReply(nextReply.current++ % replies.length); react('petted', 2600); }}><Cat reaction={reaction} focusing={running && phase === 'focus'} /></button>
       <p aria-live="polite">{caption}</p>
     </div>
+    {visible && optionsOpen && <div ref={popover} id={popoverId} role="dialog" aria-label="番茄钟快捷设置" className="pomodoro-popover">
+      <div className="companion-heading"><strong>番茄钟</strong>
+        <button ref={close} type="button" className="icon-button" aria-label="关闭番茄钟快捷设置" title="关闭" onClick={() => { setOptionsOpen(false); gear.current?.focus(); }}><X size={14} /></button>
+      </div>
+      <div role="group" aria-label="计时阶段" className="pomodoro-choices">
+        {pomodoroPhases.map(({ id, label }) => <button type="button" key={id} aria-pressed={id === phase} disabled={status !== 'idle'} onClick={() => selectPhase(id)}>{label}</button>)}
+      </div>
+      <span>快捷专注时长（分钟）</span>
+      <div role="group" aria-label="快捷专注时长（分钟）" className="pomodoro-choices">
+        {focusPresets.map((value) => <button type="button" key={value} aria-pressed={phase === 'focus' && focusMinutes === value} disabled={status !== 'idle'} onClick={() => applyPreset(value)}>{value}</button>)}
+      </div>
+      {status !== 'idle' && <p>重置后可切换阶段或更改本轮时长。</p>}
+      <details className="pomodoro-more"><summary>自定义时长与提醒</summary><PomodoroSettings /></details>
+    </div>}
   </div>;
 }
 
@@ -117,9 +152,10 @@ function DailyQuote() {
 export function SidebarCompanion({ visible = true }: { visible?: boolean }) {
   const showPet = useSettingsStore((state) => state.settings.showDeskPet);
   const showQuote = useSettingsStore((state) => state.settings.showDailyQuote);
+  const pomodoro = usePomodoro(visible && showPet);
   if (!showPet && !showQuote) return null;
   return <div className="sidebar-companion" aria-label="写作陪伴">
-    {showPet && <DeskPet visible={visible} />}
+    {showPet && <DeskPet visible={visible} pomodoro={pomodoro} />}
     {showQuote && <DailyQuote />}
   </div>;
 }

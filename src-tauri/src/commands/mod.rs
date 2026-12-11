@@ -1,3 +1,4 @@
+pub mod ai_commands;
 pub mod asset_commands;
 pub mod export_commands;
 pub mod file_commands;

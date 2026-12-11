@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SidebarCompanion } from '../components/Sidebar/SidebarCompanion';
+import { PomodoroSettings } from '../components/Settings/PomodoroSettings';
 import { MarkdownEditor } from '../components/Editor/MarkdownEditor';
 import { StatusBar } from '../components/StatusBar/StatusBar';
 import { buildTableOfContents, formatLocalDate } from '../components/Editor/EditorContextMenu';
@@ -14,8 +15,9 @@ beforeEach(() => {
   useEditorStore.getState().registerRichSerializer(null);
   useEditorStore.setState({ ...useEditorStore.getInitialState(), content: '', savedContent: '' });
   useSettingsStore.setState({ settings: { ...defaultSettings } });
+  for (const key of Object.keys(localStorage)) if (key.startsWith('inkloom.pomodoro.completed.')) localStorage.removeItem(key);
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 const button = (name: string) => screen.getByRole('button', { name });
 
 // ProseMirror scrolls the caret after an insertion; jsdom has no range layout.
@@ -104,13 +106,140 @@ describe('侧栏陪伴', () => {
     expect(button('开始专注计时').textContent).toContain('25:00');
     fireEvent.click(button('开始专注计时'));
     act(() => vi.advanceTimersByTime(25 * 60 * 1000));
-    expect(button('开始专注计时').textContent).toContain('00:00');
+    expect(button('开始短休息计时').textContent).toContain('05:00');
+    expect(screen.getByText('今日专注 1 次')).toBeTruthy();
     expect(useEditorStore.getState()).toMatchObject({ feedback: expect.stringContaining('专注完成'), notice: null });
     act(() => vi.advanceTimersByTime(2800));
-    expect(vi.getTimerCount()).toBe(0);
-    fireEvent.click(button('开始专注计时'));
+    expect(interval).toHaveBeenCalledTimes(2);
+    fireEvent.click(button('开始短休息计时'));
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('空闲时采用最新时长，不改变进行中或暂停的阶段', () => {
+    vi.useFakeTimers();
+    render(<><SidebarCompanion /><PomodoroSettings /></>);
+    const duration = screen.getByRole('spinbutton', { name: '专注时长' });
+    fireEvent.change(duration, { target: { value: '45' } });
+    expect(button('开始专注计时').textContent).toContain('45:00');
+    fireEvent.click(button('开始专注计时'));
+    act(() => vi.advanceTimersByTime(2200));
+    fireEvent.change(duration, { target: { value: '15' } });
+    expect(button('暂停专注计时').textContent).toContain('44:58');
+    fireEvent.click(button('暂停专注计时'));
+    fireEvent.change(duration, { target: { value: '10' } });
+    expect(button('开始专注计时').textContent).toContain('44:58');
+    fireEvent.click(button('开始专注计时'));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(button('暂停专注计时').textContent).toContain('44:57');
+    fireEvent.click(button('重置专注计时'));
+    expect(button('开始专注计时').textContent).toContain('10:00');
+  });
+
+  it('快捷设置可以选择阶段和时长；支持 Escape、点击外部以及隐藏侧栏关闭', () => {
+    const { rerender } = render(<SidebarCompanion />);
+    const gear = button('番茄钟快捷设置');
+    fireEvent.click(gear);
+    const popover = screen.getByRole('dialog', { name: '番茄钟快捷设置' });
+    expect(document.activeElement).toBe(within(popover).getByRole('button', { name: '关闭番茄钟快捷设置' }));
+    fireEvent.click(within(popover).getByRole('button', { name: '长休息' }));
+    expect(button('开始长休息计时').textContent).toContain('15:00');
+    fireEvent.click(within(popover).getByRole('button', { name: '60' }));
+    expect(button('开始专注计时').textContent).toContain('60:00');
+    expect(useSettingsStore.getState().settings.pomodoroFocusMinutes).toBe(60);
+    fireEvent.keyDown(popover, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(gear);
+    fireEvent.click(gear);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(gear);
+    rerender(<SidebarCompanion visible={false} />);
+    rerender(<SidebarCompanion />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('用绝对截止时间推进阶段，自动开始时只保留一个轮询，且休息不计为专注', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 11, 12));
+    const start = Date.now();
+    const interval = vi.spyOn(window, 'setInterval');
+    useSettingsStore.setState({ settings: { ...defaultSettings, pomodoroFocusMinutes: 1, pomodoroShortBreakMinutes: 1,
+      pomodoroLongBreakMinutes: 2, pomodoroLongBreakInterval: 2, pomodoroAutoStartBreak: true, pomodoroAutoStartFocus: true } });
+    render(<SidebarCompanion />);
+    fireEvent.click(button('开始专注计时'));
+    vi.setSystemTime(start + 85_000);
+    act(() => window.dispatchEvent(new Event('focus')));
+    expect(button('暂停短休息计时').textContent).toContain('01:00');
+    expect(screen.getByText('今日专注 1 次')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(button('暂停专注计时').textContent).toContain('01:00');
+    expect(screen.getByText('今日专注 1 次')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(button('暂停长休息计时').textContent).toContain('02:00');
+    expect(screen.getByText('今日专注 2 次')).toBeTruthy();
+    expect(interval).toHaveBeenCalledOnce();
+  });
+
+  it('跨午夜后只记录实际完成日期，重新挂载读取当天计数', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 11, 23, 59, 30));
+    useSettingsStore.setState({ settings: { ...defaultSettings, pomodoroFocusMinutes: 1 } });
+    const mounted = render(<SidebarCompanion />);
+    fireEvent.click(button('开始专注计时'));
+    mounted.rerender(<SidebarCompanion visible={false} />);
+    act(() => vi.advanceTimersByTime(60_000));
+    mounted.rerender(<SidebarCompanion />);
+    expect(screen.getByText('今日专注 1 次')).toBeTruthy();
+    expect(localStorage.getItem('inkloom.pomodoro.completed.2026-12-11')).toBeNull();
+    expect(localStorage.getItem('inkloom.pomodoro.completed.2026-12-12')).toBe('1');
+    mounted.unmount();
+    render(<SidebarCompanion />);
+    expect(screen.getByText('今日专注 1 次')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(86_370_000));
+    expect(screen.getByText('今日专注 0 次')).toBeTruthy();
+  });
+
+  it('支持在自定义提示中输入空格，并按 Unicode 字符限制长度', () => {
+    render(<PomodoroSettings />);
+    const input = screen.getByRole('textbox', { name: '自定义完成提示' }) as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: 'Good ' } });
+    expect(input.value).toBe('Good ');
+    fireEvent.change(input, { target: { value: `${input.value}job` } });
+    expect(useSettingsStore.getState().settings.pomodoroCustomMessage).toBe('Good job');
+    fireEvent.change(input, { target: { value: '🌙'.repeat(121) } });
+    fireEvent.blur(input);
+    expect(input.value).toBe('🌙'.repeat(120));
+  });
+
+  it('应用内自定义提示保留文档错误；只在显式授权后发送系统通知', async () => {
+    vi.useFakeTimers();
+    const delivered = vi.fn();
+    class MockNotification {
+      static permission: NotificationPermission = 'default';
+      static requestPermission = vi.fn(async () => { MockNotification.permission = 'granted'; return MockNotification.permission; });
+      constructor(title: string, options?: NotificationOptions) { delivered(title, options); }
+    }
+    vi.stubGlobal('Notification', MockNotification);
+    useSettingsStore.setState({ settings: { ...defaultSettings, pomodoroFocusMinutes: 1, pomodoroShortBreakMinutes: 1,
+      pomodoroCustomMessage: ' 写得好！ ', pomodoroSound: 'none' } });
+    useEditorStore.setState({ notice: '文档打不开' });
+    render(<><SidebarCompanion /><PomodoroSettings /></>);
+    fireEvent.click(button('开始专注计时'));
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(useEditorStore.getState()).toMatchObject({ notice: '文档打不开', feedback: '写得好！' });
+    expect(MockNotification.requestPermission).not.toHaveBeenCalled();
+    expect(delivered).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(button('授权系统通知')); });
+    expect(MockNotification.requestPermission).toHaveBeenCalledOnce();
+    fireEvent.click(button('开始短休息计时'));
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(delivered).toHaveBeenCalledOnce();
+    expect(delivered).toHaveBeenCalledWith('Inkloom · 番茄钟', expect.objectContaining({ body: '写得好！' }));
+    fireEvent.click(screen.getByRole('switch', { name: '系统通知' }));
+    fireEvent.click(button('开始专注计时'));
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(delivered).toHaveBeenCalledOnce();
   });
 });
 

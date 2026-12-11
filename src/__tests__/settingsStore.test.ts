@@ -116,6 +116,21 @@ describe('设置状态', () => {
     expect(useSettingsStore.getState().settings).toMatchObject({ showDeskPet: true, showDailyQuote: true });
   });
 
+  it('旧配置兼容 AI 和番茄钟；持久化有效设置并在重置后恢复默认', async () => {
+    localStorage.setItem('inkloom.preview.settings', JSON.stringify({ showSidebar: false, pomodoroFocusMinutes: 0, pomodoroVolume: 123, aiDefaultPreset: 'invalid' }));
+    const { load, update, reset } = useSettingsStore.getState();
+    await load();
+    expect(useSettingsStore.getState().settings).toMatchObject({ showSidebar: false, aiProvider: 'openai', aiDefaultPreset: 'auto',
+      pomodoroFocusMinutes: 1, pomodoroShortBreakMinutes: 5, pomodoroVolume: 100, pomodoroNotify: true });
+    await update({ aiProvider: 'claude', aiModel: ' custom-model ', aiCustomPrompt: '文'.repeat(1001),
+      pomodoroLongBreakInterval: 99, pomodoroSound: 'bell', pomodoroCustomMessage: ' 到点了 ' });
+    await load();
+    expect(useSettingsStore.getState().settings).toMatchObject({ aiProvider: 'claude', aiModel: 'custom-model', aiCustomPrompt: '文'.repeat(1000),
+      pomodoroLongBreakInterval: 10, pomodoroSound: 'bell', pomodoroCustomMessage: '到点了' });
+    await reset();
+    expect(useSettingsStore.getState().settings).toEqual(defaultSettings);
+  });
+
   it('恢复默认设置并清空自定义样式', async () => {
     await useSettingsStore.getState().update({ theme: 'slate-nord', lineHeight: 2, customCss: 'body { color: red; }' });
     await useSettingsStore.getState().reset();

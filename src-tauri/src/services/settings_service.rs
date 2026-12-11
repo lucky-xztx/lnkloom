@@ -54,6 +54,10 @@ mod tests {
             code_block_line_numbers: false,
             show_desk_pet: false,
             show_daily_quote: false,
+            ai_provider: "claude".into(),
+            ai_model: "custom-model".into(),
+            pomodoro_focus_minutes: 45,
+            pomodoro_sound: "wood".into(),
             ..AppSettings::default()
         };
         save_settings(dir.path(), settings.clone()).unwrap();
@@ -78,6 +82,28 @@ mod tests {
         assert!(settings.code_block_line_numbers);
         assert!(settings.show_desk_pet);
         assert!(settings.show_daily_quote);
+        assert_eq!(settings.ai_provider, "openai");
+        assert_eq!(settings.ai_default_preset, "auto");
+        assert_eq!(settings.pomodoro_focus_minutes, 25);
+        assert_eq!(settings.pomodoro_volume, 70);
+        assert!(settings.pomodoro_notify);
+    }
+
+    #[test]
+    fn normalizes_layout_and_pomodoro_ranges() {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join(SETTINGS_FILENAME), r#"{"aiProvider":"other","aiDefaultPreset":"other","aiModel":"  test  ","pomodoroFocusMinutes":-1,"pomodoroShortBreakMinutes":90,"pomodoroLongBreakMinutes":99,"pomodoroLongBreakInterval":20,"pomodoroSound":"other","pomodoroVolume":-3,"pomodoroCustomMessage":"  结束  "}"#).unwrap();
+        let settings = load_settings(dir.path()).unwrap();
+        assert_eq!(settings.ai_provider, "openai");
+        assert_eq!(settings.ai_default_preset, "auto");
+        assert_eq!(settings.ai_model, "test");
+        assert_eq!(settings.pomodoro_focus_minutes, 1);
+        assert_eq!(settings.pomodoro_short_break_minutes, 60);
+        assert_eq!(settings.pomodoro_long_break_minutes, 90);
+        assert_eq!(settings.pomodoro_long_break_interval, 10);
+        assert_eq!(settings.pomodoro_sound, "chime");
+        assert_eq!(settings.pomodoro_volume, 0);
+        assert_eq!(settings.pomodoro_custom_message, "结束");
     }
 
     #[test]

@@ -3,7 +3,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { DocumentPayload, FileNode } from '../types/document';
 import type { ExportDocument } from '../utils/documentExport';
 import type { SearchOptions } from '../utils/searchMatch';
-import { defaultSettings, type AppSettings, type SystemFont } from '../types/settings';
+import { defaultSettings, type AiLayoutPreset, type AiProvider, type AppSettings, type SystemFont } from '../types/settings';
 import { builtinThemes, type ThemeMeta } from '../types/theme';
 
 const settingsKey = 'inkloom.preview.settings';
@@ -26,7 +26,23 @@ export interface WorkspaceSearchResult {
 export interface WorkspaceReplaceResult {
   filesChanged: number; replacements: number; updatedPaths: string[]; skippedConflicts: string[]; errors: { path: string; message: string }[];
 }
+export interface AiEndpoint { provider: AiProvider; baseUrl: string }
+export interface AiConnection extends AiEndpoint { model: string }
+export interface AiLayoutRequest extends AiConnection { preset: AiLayoutPreset; instruction: string; markdown: string }
+export interface AiLayoutResult { summary: string[]; markdown: string }
+export interface AiKeyStatus { configured: boolean; masked?: string | null }
+
 export const isDesktop = isTauri();
+function desktopAi<T>(command: string, args: Record<string, unknown>): Promise<T> {
+  if (!isDesktop) return Promise.reject(new Error('在线 AI 仅在桌面版可用。'));
+  return invoke<T>(command, args);
+}
+export const ai = {
+  keyStatus: (endpoint: AiEndpoint) => desktopAi<AiKeyStatus>('get_ai_key_status', { ...endpoint }),
+  saveKey: (endpoint: AiEndpoint, apiKey: string) => desktopAi<AiKeyStatus>('save_ai_api_key', { ...endpoint, apiKey }),
+  test: (connection: AiConnection, apiKey?: string) => desktopAi<void>('test_ai_connection', { ...connection, apiKey }),
+  format: (request: AiLayoutRequest) => desktopAi<AiLayoutResult>('format_markdown_with_ai', { ...request }),
+};
 export type BackdropMode = 'none' | 'liquid-light' | 'liquid-dark';
 
 export const windowActions = {

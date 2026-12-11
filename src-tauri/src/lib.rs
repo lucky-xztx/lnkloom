@@ -3,7 +3,7 @@ mod models;
 mod services;
 
 use commands::{
-    asset_commands, export_commands, file_commands, font_commands, search_commands,
+    ai_commands, asset_commands, export_commands, file_commands, font_commands, search_commands,
     settings_commands, theme_commands,
 };
 use services::{
@@ -55,6 +55,10 @@ pub fn run() {
             settings_commands::get_settings,
             settings_commands::put_settings,
             settings_commands::reset_settings,
+            ai_commands::get_ai_key_status,
+            ai_commands::save_ai_api_key,
+            ai_commands::test_ai_connection,
+            ai_commands::format_markdown_with_ai,
             theme_commands::get_themes,
             theme_commands::get_theme_css,
             theme_commands::set_window_backdrop,

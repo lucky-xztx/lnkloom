@@ -12,6 +12,8 @@ export const unsupportedNotice = '此文档含暂不支持的富文本语法，�
 
 type SidebarTab = 'files' | 'outline' | 'search';
 export type ExportFormat = 'html' | 'docx' | 'txt' | 'pdf';
+export interface LayoutSnapshot { documentId: number; mode: EditorMode; path: string | null; content: string }
+export const layoutStaleNotice = '文档或编辑模式已改变，请重新打开排版预览。';
 interface EditorState {
   path: string | null;
   content: string;
@@ -30,7 +32,9 @@ interface EditorState {
   feedback: string | null;
   initialize: (settingsReady?: Promise<void>) => Promise<void>;
   setContent: (content: string) => void;
-  registerRichSerializer: (serialize: (() => string) | null, replaceSources?: (mapping: Record<string, string>) => void, insert?: (markdown: string) => boolean) => void;
+  registerRichSerializer: (serialize: (() => string) | null, replaceSources?: (mapping: Record<string, string>) => void, insert?: (markdown: string) => boolean, replace?: (markdown: string) => boolean) => void;
+  canApplyLayout: (snapshot: LayoutSnapshot) => boolean;
+  replaceDocumentContent: (snapshot: LayoutSnapshot, markdown: string) => void;
   insertMarkdown: (markdown: string) => boolean;
   flushRichContent: () => string;
   markDirty: () => void;
@@ -88,6 +92,7 @@ let richContentGetter: (() => string) | null = null;
 let pendingRichContent = false;
 let replaceRichSources: ((mapping: Record<string, string>) => void) | undefined;
 let insertRichMarkdown: ((markdown: string) => boolean) | undefined;
+let replaceRichMarkdown: ((markdown: string) => boolean) | undefined;
 
 export const useEditorStore = create<EditorState>((set, get) => ({
   path: null, content: welcome, savedContent: welcome, dirty: false, mode: 'rich', documentId: 0,
@@ -106,8 +111,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }
   },
   setContent(content) { set({ content, dirty: content !== get().savedContent }); },
-  registerRichSerializer(serialize, replaceSources, insert) {
+  registerRichSerializer(serialize, replaceSources, insert, replace) {
     richContentGetter = serialize;
+    replaceRichMarkdown = replace;
     replaceRichSources = replaceSources;
     insertRichMarkdown = insert;
     if (!serialize) pendingRichContent = false;
@@ -135,6 +141,34 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       get().setContent(field.value);
     } else get().setContent(value.slice(0, from) + text + following);
     return true;
+  },
+  canApplyLayout(snapshot) {
+    const current = get();
+    return current.documentId === snapshot.documentId && current.mode === snapshot.mode &&
+      current.path === snapshot.path && !current.busy && !current.editingLocked &&
+      current.flushRichContent() === snapshot.content;
+  },
+  replaceDocumentContent(snapshot, markdown) {
+    if (!get().canApplyLayout(snapshot)) throw new Error(layoutStaleNotice);
+    if (!markdown.trim() || markdown === snapshot.content) return;
+    if (snapshot.mode === 'rich') {
+      if (!richTextSupported(markdown)) throw new Error('此方案含富文本无法无损呈现的语法。请关闭预览，在源码模式重新排版。');
+      if (!replaceRichMarkdown?.(markdown)) throw new Error('编辑器暂时不能应用排版，请重试。');
+      get().flushRichContent();
+      return;
+    }
+    const field = document.querySelector<HTMLTextAreaElement>('#inkloom-source');
+    if (!field || field.readOnly || field.dataset.composing === 'true') throw new Error('源码编辑器暂时不能应用排版。');
+    const bom = Number(snapshot.content.startsWith('\uFEFF'));
+    const next = markdown.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    if (field.value.slice(bom) === next) return;
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(bom, field.value.length);
+    // Do not fall back to a programmatic assignment that would discard undo.
+    const expected = field.value.slice(0, bom) + next;
+    document.execCommand?.('insertText', false, next);
+    if (field.value !== expected) throw new Error('当前 WebView 未能保留源码撤销记录，未应用排版。');
+    get().setContent(field.value);
   },
   markDirty() {
     pendingRichContent = true;

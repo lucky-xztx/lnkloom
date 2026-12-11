@@ -1,19 +1,23 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { effectiveFrameRateLimit, measureDisplayRefreshRate, prefersReducedMotion } from '../../utils/motion';
-import { Check, CodeXml, Palette, PenLine, SlidersHorizontal, Type, X } from 'lucide-react';
+import { Check, CodeXml, Palette, PenLine, SlidersHorizontal, Sparkles, Type, X } from 'lucide-react';
 import { desktop, isDesktop, type DataDirInfo } from '../../bridge/tauri';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { isValidAssetsFolderName, resolveCodeFont, resolveProseFont, type CodeBlockStyle, type EditorMode, type FrameRateLimit, type LineEnding, type SystemFont } from '../../types/settings';
 import { SearchableSelect, type SelectOption } from '../ui/SearchableSelect';
 import { RangeSlider, SegmentedControl, ToggleSwitch } from '../ui/Controls';
+import { AiSettings } from './AiSettings';
+import { PomodoroSettings } from './PomodoroSettings';
 
 const categories = [
   { id: 'appearance', label: '主题与外观', intro: '选择主题，调整工作区里显示的界面元素。', icon: Palette },
   { id: 'layout', label: '字体与排版', intro: '调整正文的字体、间距和阅读宽度。', icon: Type },
   { id: 'code', label: '代码块', intro: '选择代码的外观和阅读辅助。语言可在每个代码块顶部单独选择。', icon: CodeXml },
   { id: 'writing', label: '编辑器行为', intro: '配置打开、保存和写作辅助。', icon: PenLine },
+  { id: 'ai', label: 'AI 排版', intro: '连接自己的模型。只在主动生成在线方案时发送文档。', icon: Sparkles },
   { id: 'css', label: '自定义 CSS', intro: '为当前主题叠加一层自己的样式。', icon: SlidersHorizontal },
 ] as const;
+export type SettingsCategory = (typeof categories)[number]['id'];
 function fontChoices(fonts: SystemFont[] | null, current: string, monospace: boolean): SelectOption[] {
   const families = monospace ? [...(fonts ?? [])].sort((a, b) => Number(b.monospace) - Number(a.monospace)) : fonts ?? [];
   const options: SelectOption[] = [{ value: 'system', label: monospace ? '跟随系统等宽' : '跟随系统', keywords: ['默认', '系统', 'system'] }];
@@ -125,9 +129,10 @@ function FontSetting({ title, description, value, options, onChange }: {
   </div>;
 }
 
-export function SettingsModal({ open, onClose, onExited }: { open: boolean; onClose: () => void; onExited: () => void }) {
+export function SettingsModal({ open, onClose, onExited, initialCategory = 'appearance' }: { open: boolean; onClose: () => void; onExited: () => void; initialCategory?: SettingsCategory }) {
   const { settings, themes, systemFonts, fontError, loadSystemFonts, update, reset, error } = useSettingsStore();
-  const [category, setCategory] = useState<(typeof categories)[number]['id']>('appearance');
+  const [category, setCategory] = useState<SettingsCategory>(initialCategory);
+  useLayoutEffect(() => { if (open) setCategory(initialCategory); }, [open, initialCategory]);
   const ref = useRef<HTMLDialogElement>(null);
   const pane = useRef<HTMLElement>(null);
   const active = categories.find(({ id }) => id === category) ?? categories[0];
@@ -234,8 +239,10 @@ export function SettingsModal({ open, onClose, onExited }: { open: boolean; onCl
               <ToggleSwitch title="打字机模式" description="编辑长文时让输入位置靠近视口中央。" checked={settings.typewriterMode} onChange={(typewriterMode) => void update({ typewriterMode })} />
               <RangeSlider title="源码缩进宽度" description="影响源码模式的缩进和 Tab 显示。" min={2} max={8} unit=" 空格" value={settings.tabSize} onChange={(tabSize) => void update({ tabSize })} />
             </Card>
+            <PomodoroSettings />
             <StorageSettings />
           </>}
+          {category === 'ai' && <Card title="连接与偏好"><AiSettings /></Card>}
           {category === 'css' && <Card title="覆盖主题样式" description="修改会即时应用。不要粘贴来源不明的样式。">
             <textarea aria-label="自定义 CSS" spellCheck={false} className="css-input" placeholder=":root { --ink-accent: #3b5bdb; }" value={settings.customCss}
               onChange={(event) => void update({ customCss: event.currentTarget.value })} />

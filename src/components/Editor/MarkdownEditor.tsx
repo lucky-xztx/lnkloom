@@ -9,6 +9,9 @@ import { ImageView } from './ImageView';
 import { desktop, isDesktop } from '../../bridge/tauri';
 import { setCachedImagePreview } from '../../utils/imageCache';
 import { draftImageSrc, hasRichClipboardContent, maxImageBytes, rasterMime, safeFenceLanguage, safeImageWidth, sanitizePastedHtml } from '../../utils/pasteSanitizer';
+import { closeHistory } from '@tiptap/pm/history';
+import { DOMParser as RichDomParser } from '@tiptap/pm/model';
+import { Selection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import TaskList from '@tiptap/extension-task-list';
@@ -30,7 +33,7 @@ import { createRichSearchPlugin } from '../../utils/richSearchPlugin';
 import { FindReplaceBar, type FindRequest } from './FindReplaceBar';
 import { richFormatExtensions } from './extensions/RichExtensions';
 
-interface FindProps { find?: FindRequest | null; closeFind?: () => void }
+interface FindProps { find?: FindRequest | null; closeFind?: () => void; openAiLayout?: () => void }
 const searchDecorations = Extension.create({
   name: 'inkloomFind',
   addProseMirrorPlugins() { return [createRichSearchPlugin()]; },
@@ -241,7 +244,7 @@ function menuKey(event: KeyboardEvent) {
   return event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
 }
 
-function RichEditor({ find, closeFind }: FindProps) {
+function RichEditor({ find, closeFind, openAiLayout }: FindProps) {
   const [menu, setMenu] = useState<MenuPoint | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const [initial] = useState(() => markdownToHtml(useEditorStore.getState().content, true));
@@ -323,6 +326,17 @@ function RichEditor({ find, closeFind }: FindProps) {
         return false;
       }
       return editor.chain().focus().insertContent(markdownToHtml(markdown, true)).run();
+    }, (markdown) => {
+      if (editor.isDestroyed || !editor.isEditable || editor.view.composing) return false;
+      const template = document.createElement('template');
+      template.innerHTML = markdownToHtml(markdown, true);
+      const next = RichDomParser.fromSchema(editor.schema).parse(template.content);
+      if (next.eq(editor.state.doc)) return true;
+      const transaction = closeHistory(editor.state.tr.replaceWith(0, editor.state.doc.content.size, next.content));
+      editor.view.dispatch(transaction.setSelection(Selection.atStart(transaction.doc)));
+      editor.view.dispatch(closeHistory(editor.state.tr));
+      editor.view.focus();
+      return true;
     });
     const stopSettings = useSettingsStore.subscribe(({ settings }, previous) => {
       if (settings.autoSave !== previous.settings.autoSave || settings.autoSaveDelayMs !== previous.settings.autoSaveDelayMs) scheduleSave();
@@ -359,11 +373,11 @@ function RichEditor({ find, closeFind }: FindProps) {
   return <>
     {find && closeFind && editor && <FindReplaceBar request={find} onClose={closeFind} editor={editor} />}
     <EditorScroll><EditorContent editor={editor} className="rich-editor ink-panel-in" onContextMenu={openMenu} onKeyDown={openKeyboardMenu} /></EditorScroll>
-    {editor && menu && !editingLocked && <EditorContextMenu point={menu} target={{ editor }} onClose={closeMenu} onEditLink={editLink} onPasteRich={pasteRichClipboard} />}
+    {editor && menu && !editingLocked && <EditorContextMenu point={menu} target={{ editor }} onClose={closeMenu} onEditLink={editLink} onAiLayout={openAiLayout} onPasteRich={pasteRichClipboard} />}
   </>;
 }
 
-function SourceEditor({ find, closeFind }: FindProps) {
+function SourceEditor({ find, closeFind, openAiLayout }: FindProps) {
   const [menu, setMenu] = useState<MenuPoint | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const [textarea, setTextarea] = useState<HTMLTextAreaElement | null>(null);
@@ -395,7 +409,7 @@ function SourceEditor({ find, closeFind }: FindProps) {
       onCompositionStart={(event) => { event.currentTarget.dataset.composing = 'true'; }}
       onCompositionEnd={(event) => { delete event.currentTarget.dataset.composing; }} onChange={(event) => setContent(event.currentTarget.value)} onKeyDown={sourceKey}
       onContextMenu={(event) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }); }} /></EditorScroll>
-    {textarea && menu && !editingLocked && <EditorContextMenu point={menu} target={{ textarea }} onClose={closeMenu} onEditLink={editLink} />}
+    {textarea && menu && !editingLocked && <EditorContextMenu point={menu} target={{ textarea }} onClose={closeMenu} onEditLink={editLink} onAiLayout={openAiLayout} />}
   </>;
 }
 
