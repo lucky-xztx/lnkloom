@@ -21,8 +21,12 @@ interface EditorState {
   sidebarTab: SidebarTab;
   busy: boolean;
   notice: string | null;
-  initialize: () => Promise<void>;
+  initialize: (settingsReady?: Promise<void>) => Promise<void>;
   setContent: (content: string) => void;
+  registerRichSerializer: (serialize: (() => string) | null) => void;
+  flushRichContent: () => string;
+  markDirty: () => void;
+  showNotice: (notice: string) => void;
   setMode: (mode: EditorMode) => void;
   setSidebarTab: (tab: SidebarTab) => void;
   clearNotice: () => void;
@@ -42,21 +46,45 @@ function replacement(path: string | null, content: string, documentId: number) {
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 const canReplace = (dirty: boolean) => !dirty || window.confirm('当前文档还有未保存的更改，确定放弃吗？');
 
+let richContentGetter: (() => string) | null = null;
+let pendingRichContent = false;
+
 export const useEditorStore = create<EditorState>((set, get) => ({
   path: null, content: welcome, savedContent: welcome, dirty: false, mode: 'rich', documentId: 0,
   workspace: null, tree: [], sidebarTab: 'files', busy: false, notice: null,
-  async initialize() {
+  async initialize(settingsReady) {
     const id = get().documentId;
     try {
-      const draft = await desktop.initialDocument();
-      if (get().documentId !== id || get().dirty) return;
-      set(replacement(draft?.path ?? null, draft?.content ?? welcome, id));
+      const [draft] = await Promise.all([desktop.initialDocument(), settingsReady]);
+      const current = get();
+      if (current.documentId !== id || current.dirty || current.busy) return;
+      const next = replacement(draft?.path ?? null, draft?.content ?? welcome, id);
+      if (current.path === next.path && current.content === next.content && current.mode === next.mode) return;
+      set(next);
     } catch (error) {
       set({ notice: message(error) });
     }
   },
   setContent(content) { set({ content, dirty: content !== get().savedContent }); },
+  registerRichSerializer(serialize) {
+    richContentGetter = serialize;
+    if (!serialize) pendingRichContent = false;
+  },
+  markDirty() {
+    pendingRichContent = true;
+    if (!get().dirty) set({ dirty: true });
+  },
+  flushRichContent() {
+    if (get().mode !== 'rich' || !pendingRichContent || !richContentGetter) return get().content;
+    const content = richContentGetter();
+    pendingRichContent = false;
+    if (content !== get().content || get().dirty !== (content !== get().savedContent)) get().setContent(content);
+    return content;
+  },
+  showNotice(notice) { set({ notice }); },
   setMode(mode) {
+    if (mode === get().mode) return;
+    if (mode === 'source') get().flushRichContent();
     if (mode === 'rich' && !richTextSupported(get().content)) {
       set({ notice: unsupportedNotice });
       return;
@@ -66,18 +94,21 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   setSidebarTab(sidebarTab) { set({ sidebarTab }); },
   clearNotice() { set({ notice: null }); },
   newDocument() {
-    const { dirty, busy, documentId } = get();
-    if (!busy && canReplace(dirty)) set(replacement(null, '', documentId));
+    if (get().busy) return;
+    get().flushRichContent();
+    const { dirty, documentId } = get();
+    if (canReplace(dirty)) set(replacement(null, '', documentId));
   },
   async openDocument(path) {
     if (get().busy) return;
     set({ busy: true });
     try {
       const selected = path ?? await desktop.pickDocument();
-      if (!selected || !canReplace(get().dirty)) return;
-      const content = get().content;
+      if (!selected) return;
+      const content = get().flushRichContent();
+      if (!canReplace(get().dirty)) return;
       const payload = await desktop.readDocument(selected);
-      if (get().content !== content && !canReplace(get().dirty)) return;
+      if (get().flushRichContent() !== content && !canReplace(get().dirty)) return;
       set(replacement(payload.path, payload.content, get().documentId));
     } catch (error) {
       set({ notice: message(error) });
@@ -99,16 +130,20 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
   async save(auto = false) {
     const prior = get();
-    if (prior.busy || (auto && (!prior.path || !prior.dirty))) return;
+    // Auto-save waits for the debounced sync; manual save always flushes the current buffer.
+    if (prior.busy || (auto && (!prior.path || !prior.dirty || pendingRichContent))) return;
     set({ busy: true });
     try {
       const path = prior.path ?? await desktop.pickSavePath();
       if (!path) return;
-      const snapshot = get().content;
+      const snapshot = get().flushRichContent();
       const savedContent = formatForSave(snapshot, prior.savedContent, useSettingsStore.getState().settings.lineEnding);
       await desktop.saveDocument(path, savedContent);
-      if (get().content === snapshot) set({ path, savedContent, content: savedContent, dirty: false, notice: null });
-      else set({ path, savedContent, dirty: get().content !== savedContent, notice: null });
+      if (!pendingRichContent && get().content === snapshot) {
+        set({ path, savedContent, content: savedContent, dirty: false, notice: null });
+      } else {
+        set({ path, savedContent, dirty: pendingRichContent || get().content !== savedContent, notice: null });
+      }
     } catch (error) {
       // Never clear the dirty flag or change paths on failure.
       set({ notice: message(error) });

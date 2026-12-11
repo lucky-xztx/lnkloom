@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { BookOpenText, FilePlus2, FileText, Folder, FolderOpen, ListTree } from 'lucide-react';
 import { useEditorStore } from '../../stores/useEditorStore';
 import type { FileNode } from '../../types/document';
@@ -26,7 +27,11 @@ function jumpToHeading(line: number, index: number) {
 }
 
 export function Sidebar() {
-  const { sidebarTab, setSidebarTab, workspace, tree, path, content, openWorkspace, newDocument } = useEditorStore();
+  const { sidebarTab, setSidebarTab, workspace, tree, path, openWorkspace, newDocument } = useEditorStore(useShallow(
+    ({ sidebarTab, setSidebarTab, workspace, tree, path, openWorkspace, newDocument }) =>
+      ({ sidebarTab, setSidebarTab, workspace, tree, path, openWorkspace, newDocument }),
+  ));
+  const content = useEditorStore((state) => state.sidebarTab === 'outline' ? state.content : '');
   const headings = useMemo(() => sidebarTab === 'outline' ? extractHeadings(content) : [], [content, sidebarTab]);
   const workspaceName = workspace?.split(/[/\\]/).filter(Boolean).at(-1) ?? '未打开文件夹';
   return <aside className="sidebar" aria-label="文档导航">

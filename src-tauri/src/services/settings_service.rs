@@ -37,7 +37,9 @@ mod tests {
     #[test]
     fn missing_configuration_uses_defaults() {
         let dir = tempdir().unwrap();
-        assert_eq!(load_settings(dir.path()).unwrap(), AppSettings::default());
+        let settings = load_settings(dir.path()).unwrap();
+        assert_eq!(settings, AppSettings::default());
+        assert_eq!(settings.theme, "apple-glass");
     }
 
     #[test]

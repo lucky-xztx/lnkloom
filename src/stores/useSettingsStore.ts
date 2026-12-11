@@ -30,7 +30,8 @@ function styleElement(id: string, css: string): void {
 export async function applySettings(settings: AppSettings): Promise<void> {
   const revision = ++renderRevision;
   const root = document.documentElement;
-  root.dataset.theme = settings.theme;
+  if (root.dataset.theme !== settings.theme) root.dataset.theme = settings.theme;
+  try { localStorage.setItem('inkloom.startup.theme', settings.theme); } catch { /* startup hint is optional */ }
   root.style.setProperty('--ink-font-family', settings.fontFamily || defaultSettings.fontFamily);
   root.style.setProperty('--ink-code-font', settings.codeFontFamily || defaultSettings.codeFontFamily);
   root.style.setProperty('--ink-font-size', `${settings.fontSize}px`);

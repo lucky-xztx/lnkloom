@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Check, X } from 'lucide-react';
 import { isDesktop } from '../../bridge/tauri';
 import { useSettingsStore } from '../../stores/useSettingsStore';
-import type { EditorMode, LineEnding } from '../../types/settings';
+import { defaultSettings, type EditorMode, type LineEnding } from '../../types/settings';
 
 type Category = 'appearance' | 'layout' | 'writing' | 'css';
 const categories: [Category, string][] = [['appearance', '主题与外观'], ['layout', '字体与排版'], ['writing', '编辑器行为'], ['css', '自定义 CSS']];
+const fontPresets = [
+  ['现代无衬线', defaultSettings.fontFamily],
+  ['书卷衬线', '"Songti SC", "SimSun", Georgia, serif'],
+  ['极客等宽', defaultSettings.codeFontFamily],
+] as const;
 
 function Slider({ title, value, min, max, step = 1, end = '', change }: {
   title: string; value: number; min: number; max: number; step?: number; end?: string; change: (value: number) => void;
@@ -35,11 +40,19 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
         <section className="settings-content">
           {category === 'appearance' && <>
             <h3>主题</h3>
-            <div className="theme-grid">{themes.map((theme) => <button key={theme.id} className="theme-card" aria-pressed={settings.theme === theme.id} onClick={() => void update({ theme: theme.id })}>
-              <span className="theme-preview" style={{ background: theme.previewBg, color: theme.previewFg }}><strong>Aa</strong><span style={{ background: theme.previewAccent }} /></span>
-              <span className="theme-label">{theme.name} {settings.theme === theme.id && <Check size={15} />}</span>
-              <small>{theme.description}</small>
-            </button>)}</div>
+            <div className="theme-grid">{themes.map((theme) => {
+              const glass = theme.id.startsWith('apple-glass');
+              const preview = { '--preview-bg': theme.previewBg, '--preview-accent': theme.previewAccent, color: theme.previewFg } as CSSProperties;
+              return <button key={theme.id} className="theme-card" data-glass={glass} aria-pressed={settings.theme === theme.id} onClick={() => void update({ theme: theme.id })}>
+                <span className="theme-preview" data-glass={glass} style={preview} aria-hidden="true">
+                  <span className="preview-sidebar"><i /><i /><i /></span>
+                  <span className="preview-paper"><strong>Aa</strong><i /><i /></span>
+                  <span className="preview-badge">{!theme.builtin ? '本地' : theme.mode === 'dark' ? '深色' : '浅色'}</span>
+                </span>
+                <span className="theme-label">{theme.name} {settings.theme === theme.id && <Check size={15} />}</span>
+                <small>{theme.description}</small>
+              </button>;
+            })}</div>
             <p className="settings-hint">{isDesktop ? '把 .css 文件放入应用配置目录的 themes 文件夹，重启后会出现在此处。' : '这是浏览器预览；加载本地主题请使用桌面版。'}</p>
             <Toggle title="显示侧边栏" checked={settings.showSidebar} change={(showSidebar) => void update({ showSidebar })} />
             <Slider title="侧边栏宽度" value={settings.sidebarWidth} min={180} max={360} end=" px" change={(sidebarWidth) => void update({ sidebarWidth })} />
@@ -47,6 +60,8 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
           </>}
           {category === 'layout' && <>
             <h3>排版</h3>
+            <div className="font-presets" aria-label="正文字体预设">{fontPresets.map(([label, fontFamily]) =>
+              <button key={label} aria-pressed={fontFamily === settings.fontFamily} onClick={() => void update({ fontFamily })}>{label}</button>)}</div>
             <label className="setting-field">正文 CSS 字体栈<input value={settings.fontFamily} onChange={(event) => void update({ fontFamily: event.target.value })} /></label>
             <label className="setting-field">代码 CSS 字体栈<input value={settings.codeFontFamily} onChange={(event) => void update({ codeFontFamily: event.target.value })} /></label>
             <Slider title="字号" value={settings.fontSize} min={12} max={28} end=" px" change={(fontSize) => void update({ fontSize })} />
@@ -80,3 +95,5 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
     </div>
   </dialog>;
 }
+
+export default SettingsModal;

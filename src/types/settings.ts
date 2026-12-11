@@ -25,8 +25,10 @@ export interface AppSettings {
 }
 
 export const defaultSettings: AppSettings = {
-  theme: 'minimal-light', customCss: '', showSidebar: true, sidebarWidth: 252,
-  showStatusBar: true, fontFamily: 'system-ui, sans-serif', codeFontFamily: 'ui-monospace, monospace',
+  theme: 'apple-glass', customCss: '', showSidebar: true, sidebarWidth: 252,
+  showStatusBar: true,
+  fontFamily: '"SF Pro Text", "Segoe UI Variable Text", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif',
+  codeFontFamily: '"JetBrains Mono", "Cascadia Code", "SF Mono", ui-monospace, monospace',
   fontSize: 17, lineHeight: 1.75, contentMaxWidth: 780, defaultMode: 'rich',
   autoSave: false, autoSaveDelayMs: 800, spellCheck: false, typewriterMode: false,
   focusMode: false, tabSize: 2, lineEnding: 'preserve',

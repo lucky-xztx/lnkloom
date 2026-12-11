@@ -1,0 +1,65 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { desktop } from '../bridge/tauri';
+import { useEditorStore } from '../stores/useEditorStore';
+
+const editor = useEditorStore.getState;
+
+beforeEach(() => {
+  localStorage.clear();
+  editor().registerRichSerializer(null);
+  useEditorStore.setState({ mode: 'rich', content: '# 原文', savedContent: '# 原文', dirty: false, busy: false, path: '预览草稿.md', notice: null });
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('富文本的延迟同步', () => {
+  it('连续的输入只标记脏状态，不序列化或通知其他订阅者', () => {
+    const serialize = vi.fn(() => '# 新内容');
+    const listener = vi.fn();
+    const unsubscribe = useEditorStore.subscribe(listener);
+    try {
+      editor().registerRichSerializer(serialize);
+      editor().markDirty();
+      editor().markDirty();
+      expect(editor().dirty).toBe(true);
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(serialize).not.toHaveBeenCalled();
+      expect(editor().flushRichContent()).toBe('# 新内容');
+      expect(editor().flushRichContent()).toBe('# 新内容');
+      expect(serialize).toHaveBeenCalledTimes(1);
+    } finally { unsubscribe(); }
+  });
+
+  it('停顿前切换到源码也显示最新文字', () => {
+    editor().registerRichSerializer(() => '刚写的 H~2~O');
+    editor().markDirty();
+    editor().setMode('source');
+    expect(editor()).toMatchObject({ mode: 'source', content: '刚写的 H~2~O', dirty: true });
+  });
+
+  it('手动保存先同步；自动保存不会抢占还在等待的输入', async () => {
+    editor().registerRichSerializer(() => '保存时最新的文字');
+    editor().markDirty();
+    await editor().save(true);
+    expect(localStorage.getItem('inkloom.preview.draft')).toBeNull();
+    await editor().save();
+    expect(localStorage.getItem('inkloom.preview.draft')).toBe('保存时最新的文字');
+    expect(editor().dirty).toBe(false);
+  });
+
+  it('写入期间的后续输入保持未保存', async () => {
+    let complete!: () => void;
+    vi.spyOn(desktop, 'saveDocument').mockImplementation(() => new Promise<void>((resolve) => { complete = resolve; }));
+    let rich = '第一次输入';
+    editor().registerRichSerializer(() => rich);
+    editor().markDirty();
+    const saving = editor().save();
+    rich = '保存期间又输入';
+    editor().markDirty();
+    complete();
+    await saving;
+    expect(editor().dirty).toBe(true);
+    expect(editor().savedContent).toBe('第一次输入');
+    expect(editor().flushRichContent()).toBe('保存期间又输入');
+  });
+});

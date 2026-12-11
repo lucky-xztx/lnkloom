@@ -4,12 +4,20 @@
 
 | ID | 名称 | 外观 |
 | --- | --- | --- |
-| `minimal-light` | 极简白 | 清爽中性，紫色强调 |
+| `apple-glass` | 苹果毛玻璃（默认） | 清透浅色，蓝色强调 |
+| `apple-glass-dark` | 暗夜毛玻璃 | 烟色深空，柔光描边 |
+| `minimal-light` | 极简纯白 | 干净中性色，靛蓝强调 |
 | `vellum-paper` | 羊皮暖纸 | 暖色纸张，棕红强调 |
+| `matcha-mist` | 清茶微雾 | 淡青雾色，竹墨绿强调 |
 | `obsidian-night` | 暗夜墨黑 | 低亮度背景，淡紫强调 |
-| `slate-nord` | 冷灰极光 | 冷调深灰，青色强调 |
+| `slate-nord` | 极光冷灰 | 冷调深灰，冰青强调 |
+| `rose-pine` | 暮色玫瑰 | 暮蓝与玫瑰金 |
 
-主题仅改变外观，不修改文档。CSS 变量以 `--ink-` 开头：`bg`、`surface`、`sidebar-bg`、`fg`、`muted`、`border`、`accent`、`code-bg` 控制配色；`font-family`、`code-font`、`font-size`、`line-height`、`content-max-width` 控制排版。
+主题仅改变外观，不修改文档。CSS 变量以 `--ink-` 开头：`bg`、`surface`、`sidebar-bg`、`fg`、`muted`、`border`、`accent`、`code-bg` 控制配色；`font-family`、`code-font`、`font-size`、`line-height`、`content-max-width` 控制排版；`mark-bg` 和 `mark-fg` 控制正文高亮。
+
+毛玻璃主题仅在窗口内模拟玻璃质感，不启用系统原生窗体材质；正文保持稳定底色。`canvas-bg`、`glass-bg`、`glass-border`、`glass-highlight` 和 `blur` 用于调整材质效果。系统请求降低透明度或 WebView 不支持背景模糊时，界面使用实色表面。旧配置显式选择过的主题继续生效；可在状态栏快速切换，或进「写作设置 → 主题与外观」。
+
+「字体与排版」提供现代无衬线、书卷衬线与极客等宽三个正文字体预设，也可编辑正文和代码的 CSS 字体栈。系统未安装某款字体时会使用下一项，不联网下载字体。
 
 ## 自定义主题
 
@@ -29,8 +37,8 @@
 
 | 分类 | 字段与默认值 |
 | --- | --- |
-| 外观 | `theme: "minimal-light"`、`customCss: ""`、`showSidebar: true`、`sidebarWidth: 252`、`showStatusBar: true` |
-| 排版 | `fontFamily: "system-ui, sans-serif"`、`codeFontFamily: "ui-monospace, monospace"`、`fontSize: 17`、`lineHeight: 1.75`、`contentMaxWidth: 780` |
+| 外观 | `theme: "apple-glass"`、`customCss: ""`、`showSidebar: true`、`sidebarWidth: 252`、`showStatusBar: true` |
+| 排版 | `fontFamily`（优先 SF Pro Text、Segoe UI Variable Text、苹方、微软雅黑）、`codeFontFamily`（优先 JetBrains Mono、Cascadia Code、SF Mono）、`fontSize: 17`、`lineHeight: 1.75`、`contentMaxWidth: 780` |
 | 写作 | `defaultMode: "rich"`（或 `source`）、`autoSave: false`、`autoSaveDelayMs: 800`、`spellCheck: false`、`typewriterMode: false`、`focusMode: false`、`tabSize: 2`、`lineEnding: "preserve"`（或 `lf`/`crlf`） |
 | 图片（预留，M4 接入） | `imageInsertStrategy: "relative"`、`assetsFolderName: "assets"` |
 

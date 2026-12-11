@@ -27,6 +27,26 @@ describe('Markdown 转换', () => {
     expect(richTextSupported('![本地图像](./assets/img.png)')).toBe(false);
   });
 
+  it('往返上标、下标、高亮与安全下划线，不改写删除线', () => {
+    const markdown = 'x^2^、H~2~O、==高亮==、<u>下划线</u>、~~删除线~~';
+    const html = markdownToHtml(markdown);
+    expect(html).toContain('x<sup>2</sup>、H<sub>2</sub>O、<mark>高亮</mark>、<u>下划线</u>、<del>删除线</del>');
+    expect(htmlToMarkdown(html)).toBe(markdown);
+    expect(richTextSupported(markdown)).toBe(true);
+    expect(richTextSupported('a<sup>2</sup> b<sub>3</sub> c<mark>d</mark>')).toBe(true);
+    expect(richTextSupported('<u onclick="alert(0)">坏属性</u>')).toBe(false);
+  });
+
+  it('不改写围栏、缩进代码、行内代码或转义的格式符号', () => {
+    const symbols = '^2^ ~2~ ==标记== ~~删除线~~';
+    const html = markdownToHtml(`\`${symbols}\`\n\n~~~text\n${symbols}\n~~~\n\n    ${symbols}\n\n转义：\\^2\\^`);
+    expect(html).toContain(`<code>${symbols}</code>`);
+    expect(html).toContain(`<pre><code class="language-text">${symbols}\n</code></pre>`);
+    expect(html).toContain(`<pre><code>${symbols}\n</code></pre>`);
+    expect(html).toContain('转义：^2^');
+    expect(html).not.toMatch(/<(sup|sub|mark|del)>/);
+  });
+
   it('不将不可信原始 HTML 或非文档 URL 带进编辑器', () => {
     const html = markdownToHtml('<script>不进入编辑区</script>\n\n<a href="javascript:alert(0)" onclick="alert(0)">文字</a>\n\n[可用](https://example.com)');
     expect(html).toContain('href="https://example.com"');

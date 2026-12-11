@@ -43,13 +43,13 @@ pub struct AppSettings {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            theme: "minimal-light".into(),
+            theme: "apple-glass".into(),
             custom_css: String::new(),
             show_sidebar: true,
             sidebar_width: 252,
             show_status_bar: true,
-            font_family: "system-ui, sans-serif".into(),
-            code_font_family: "ui-monospace, monospace".into(),
+            font_family: "\"SF Pro Text\", \"Segoe UI Variable Text\", \"PingFang SC\", \"Microsoft YaHei UI\", system-ui, sans-serif".into(),
+            code_font_family: "\"JetBrains Mono\", \"Cascadia Code\", \"SF Mono\", ui-monospace, monospace".into(),
             font_size: 17,
             line_height: 1.75,
             content_max_width: 780,

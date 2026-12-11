@@ -14,11 +14,25 @@ type Result<T> = std::result::Result<T, AppError>;
 fn builtins() -> Vec<ThemeMeta> {
     [
         (
-            "minimal-light",
-            "极简白",
-            "中性浅色与淡紫强调",
+            "apple-glass",
+            "苹果毛玻璃",
+            "清透玻璃与克制的蓝色",
             "light",
-            ["#fcfbf9", "#252336", "#6947bc"],
+            ["#f4f7fc", "#172033", "#0071e3"],
+        ),
+        (
+            "apple-glass-dark",
+            "暗夜毛玻璃",
+            "深空烟色与柔光描边",
+            "dark",
+            ["#141920", "#edf3fe", "#5e9eff"],
+        ),
+        (
+            "minimal-light",
+            "极简纯白",
+            "干净的中性色与靛蓝",
+            "light",
+            ["#fafbfe", "#252b3a", "#3b5bdb"],
         ),
         (
             "vellum-paper",
@@ -28,18 +42,32 @@ fn builtins() -> Vec<ThemeMeta> {
             ["#faf3e6", "#372a23", "#a54f43"],
         ),
         (
+            "matcha-mist",
+            "清茶微雾",
+            "淡青雾色与竹墨绿",
+            "light",
+            ["#f2f7f2", "#253b30", "#2f7d57"],
+        ),
+        (
             "obsidian-night",
             "暗夜墨黑",
             "低亮度背景与紫色强调",
             "dark",
-            ["#18171c", "#ece8f4", "#b79af4"],
+            ["#18171c", "#ece8f4", "#a78bfa"],
         ),
         (
             "slate-nord",
-            "冷灰极光",
-            "冷调深灰与青色强调",
+            "极光冷灰",
+            "北欧冷灰蓝与冰青",
             "dark",
             ["#252d3a", "#e7edf5", "#88cbd3"],
+        ),
+        (
+            "rose-pine",
+            "暮色玫瑰",
+            "低饱和暮蓝与玫瑰金",
+            "dark",
+            ["#211e2b", "#f3ebf4", "#ebbcba"],
         ),
     ]
     .into_iter()
@@ -143,7 +171,7 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn returns_four_builtin_themes_with_no_custom_directory() {
+    fn returns_eight_builtin_themes_with_no_custom_directory() {
         let dir = tempdir().unwrap();
         let themes = list_themes(dir.path()).unwrap();
         assert_eq!(
@@ -152,10 +180,14 @@ mod tests {
                 .map(|theme| theme.id.as_str())
                 .collect::<Vec<_>>(),
             [
+                "apple-glass",
+                "apple-glass-dark",
                 "minimal-light",
                 "vellum-paper",
+                "matcha-mist",
                 "obsidian-night",
-                "slate-nord"
+                "slate-nord",
+                "rose-pine"
             ]
         );
         assert!(themes.iter().all(|theme| theme.builtin));
