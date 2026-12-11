@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { desktop } from '../bridge/tauri';
+import { desktop, isDesktop, windowActions } from '../bridge/tauri';
 import { defaultSettings, type AppSettings } from '../types/settings';
 import { builtinThemes, type ThemeMeta } from '../types/theme';
 
@@ -41,12 +41,20 @@ export async function applySettings(settings: AppSettings): Promise<void> {
   root.style.setProperty('--ink-tab-size', String(settings.tabSize));
   styleElement('inkloom-theme-css', '');
   styleElement('inkloom-custom-css', settings.customCss);
-  if (!settings.theme.startsWith('custom:')) return;
   try {
-    const css = await desktop.getThemeCss(settings.theme);
-    if (revision === renderRevision) styleElement('inkloom-theme-css', css);
+    if (settings.theme.startsWith('custom:')) {
+      const css = await desktop.getThemeCss(settings.theme);
+      if (revision === renderRevision) styleElement('inkloom-theme-css', css);
+    }
   } catch (error) {
     if (revision === renderRevision) throw error;
+  } finally {
+    if (revision === renderRevision && isDesktop) {
+      const preset = useSettingsStore.getState().themes.find((theme) => theme.id === settings.theme && theme.builtin);
+      // Custom CSS may declare its own scheme; its discovery metadata has no reliable mode.
+      const scheme = preset?.mode ?? (getComputedStyle(root).colorScheme.split(/\s+/)[0] === 'dark' ? 'dark' : 'light');
+      void windowActions.setTheme(scheme).catch(() => {});
+    }
   }
 }
 

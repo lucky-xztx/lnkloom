@@ -12,14 +12,28 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 }
 svg { flex-shrink: 0; }
 ::selection { background: color-mix(in srgb, var(--ink-accent) 26%, transparent); }
-.app-shell { height: 100vh; height: 100dvh; display: grid; grid-template-rows: 42px minmax(0, 1fr) auto; overflow: hidden; background: var(--ink-canvas-bg); }
+.app-shell { height: 100vh; height: 100dvh; display: grid; grid-template-rows: 40px minmax(0, 1fr) auto; overflow: hidden; background: var(--ink-canvas-bg); }
+.app-shell[data-desktop='true']:not([data-maximized='true']) { border: 1px solid var(--ink-border); }
 .app-header, .sidebar, .status-bar, .settings-modal, .editor-context-menu { background: var(--ink-surface); box-shadow: inset 0 1px 0 var(--ink-glass-highlight); }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .app-header, .sidebar, .status-bar, .settings-modal, .editor-context-menu {
     background: var(--ink-glass-bg); -webkit-backdrop-filter: var(--ink-blur); backdrop-filter: var(--ink-blur);
   }
 }
-.app-header { display: grid; grid-template-columns: 1fr minmax(0, 1fr) 1fr; align-items: center; padding: 0 12px; border-bottom: 1px solid var(--ink-glass-border); }
+.app-header { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 1fr) minmax(max-content, 1fr); align-items: center; gap: 6px; padding: 0 5px 0 10px; border-bottom: 1px solid var(--ink-glass-border); -webkit-user-select: none; user-select: none; }
+.header-end { display: flex; justify-content: end; align-items: center; gap: 5px; }
+.window-controls { display: flex; flex: none; align-items: center; gap: 2px; }
+.window-divider { width: 1px; height: 18px; margin-inline: 4px; background: var(--ink-border); }
+.window-control-btn { display: grid; place-items: center; width: 34px; height: 30px; padding: 0; border-radius: 7px; color: var(--ink-muted); }
+.window-control-btn:hover { color: var(--ink-fg); background: var(--ink-accent-soft); }
+.window-controls:not(.traffic-lights) .window-control-close:hover { color: #fff; background: #e81123; }
+.window-controls.traffic-lights { gap: 7px; margin-inline: 3px 7px; }
+.traffic-lights .window-control-btn { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #0002; color: #231512; }
+.traffic-lights .window-control-close { background: #ff5f57; }
+.traffic-lights .window-control-minimize { background: #fcbf31; }
+.traffic-lights .window-control-maximize { background: #28c841; }
+.traffic-lights .window-control-btn svg { visibility: hidden; }
+.traffic-lights:hover svg, .traffic-lights .window-control-btn:focus-visible svg { visibility: visible; }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; letter-spacing: -.02em; }
 .brand-mark { display: grid; place-items: center; color: var(--ink-accent); }
 .brand > .icon-button { margin-inline-end: 2px; }

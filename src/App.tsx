@@ -6,6 +6,7 @@ import { isDesktop } from './bridge/tauri';
 import { MarkdownEditor } from './components/Editor/MarkdownEditor';
 import { Sidebar } from './components/Sidebar/Sidebar';
 import { StatusBar } from './components/StatusBar/StatusBar';
+import { useWindowMaximized, WindowControls } from './components/Window/WindowControls';
 import { useEditorStore } from './stores/useEditorStore';
 import { useSettingsStore } from './stores/useSettingsStore';
 
@@ -37,6 +38,8 @@ export default function App() {
   const { showSidebar, showStatusBar, error, update } = useSettingsStore(useShallow(({ settings, error, update }) =>
     ({ showSidebar: settings.showSidebar, showStatusBar: settings.showStatusBar, error, update })));
   useAutoSave();
+  const maximized = useWindowMaximized();
+  const macTitleBar = isDesktop && /^Mac/i.test(navigator.platform);
   const filename = editor.path?.split(/[/\\]/).at(-1) ?? '未命名文档';
 
   useEffect(() => {
@@ -72,19 +75,23 @@ export default function App() {
     return () => window.removeEventListener('keydown', shortcut);
   }, [settingsOpen]);
 
-  return <div className="app-shell">
-    <header className="app-header">
+  return <div className="app-shell" data-desktop={isDesktop} data-maximized={maximized}>
+    <header className="app-header" data-tauri-drag-region="deep">
       <div className="brand">
+        {macTitleBar && <WindowControls platform="macos" maximized={maximized} />}
         <button className="icon-button" aria-label="切换侧边栏" aria-pressed={showSidebar} title={'侧栏 · Ctrl/⌘ + \\'} onClick={() => void update({ showSidebar: !showSidebar })}><PanelLeft size={16} /></button>
         <span className="brand-mark"><BookOpen size={15} /></span><span>Inkloom</span>{!isDesktop && <small>预览</small>}
       </div>
       <div className="document-title" title={editor.path ?? undefined}>{editor.dirty && <i aria-label="未保存" />}{filename}</div>
-      <div className="header-actions">
-        <button className="icon-button" aria-label="新建文档" disabled={editor.busy} title="新建文档" onClick={editor.newDocument}><FilePlus2 size={17} /></button>
-        <button className="icon-button" aria-label="打开文档" disabled={editor.busy} title="打开文档" onClick={() => void editor.openDocument()}><FolderOpen size={17} /></button>
-        <button className="icon-button" aria-label="保存文档" disabled={editor.busy} title="保存 (Ctrl / ⌘ + S)" onClick={() => void editor.save()}><Save size={17} /></button>
-        <button className="icon-button" aria-label="源码模式" aria-pressed={editor.mode === 'source'} title="切换源码 (Ctrl / ⌘ + /)" onClick={() => editor.setMode(editor.mode === 'rich' ? 'source' : 'rich')}><CodeXml size={18} /></button>
-        <button className="icon-button" aria-label="写作设置" title="设置 (Ctrl / ⌘ + ,)" onClick={() => setSettingsOpen(true)}><Settings2 size={17} /></button>
+      <div className="header-end">
+        <div className="header-actions" aria-label="文档工具" role="group">
+          <button className="icon-button" aria-label="新建文档" disabled={editor.busy} title="新建文档" onClick={editor.newDocument}><FilePlus2 size={17} /></button>
+          <button className="icon-button" aria-label="打开文档" disabled={editor.busy} title="打开文档" onClick={() => void editor.openDocument()}><FolderOpen size={17} /></button>
+          <button className="icon-button" aria-label="保存文档" disabled={editor.busy} title="保存 (Ctrl / ⌘ + S)" onClick={() => void editor.save()}><Save size={17} /></button>
+          <button className="icon-button" aria-label="源码模式" aria-pressed={editor.mode === 'source'} title="切换源码 (Ctrl / ⌘ + /)" onClick={() => editor.setMode(editor.mode === 'rich' ? 'source' : 'rich')}><CodeXml size={18} /></button>
+          <button className="icon-button" aria-label="写作设置" title="设置 (Ctrl / ⌘ + ,)" onClick={() => setSettingsOpen(true)}><Settings2 size={17} /></button>
+        </div>
+        {!macTitleBar && <WindowControls platform="windows" maximized={maximized} />}
       </div>
     </header>
     <main className="app-main">

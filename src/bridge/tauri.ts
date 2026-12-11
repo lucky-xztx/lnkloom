@@ -1,5 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { DocumentPayload, FileNode } from '../types/document';
 import { defaultSettings, type AppSettings } from '../types/settings';
 import { builtinThemes, type ThemeMeta } from '../types/theme';
@@ -9,6 +10,27 @@ const draftKey = 'inkloom.preview.draft';
 const previewPath = '预览草稿.md';
 const filters = [{ name: 'Markdown', extensions: ['md', 'markdown'] }];
 export const isDesktop = isTauri();
+
+export const windowActions = {
+  async minimize(): Promise<void> {
+    if (isDesktop) await getCurrentWindow().minimize();
+  },
+  async toggleMaximize(): Promise<void> {
+    if (isDesktop) await getCurrentWindow().toggleMaximize();
+  },
+  async close(): Promise<void> {
+    if (isDesktop) await getCurrentWindow().close();
+  },
+  async isMaximized(): Promise<boolean> {
+    return isDesktop ? getCurrentWindow().isMaximized() : false;
+  },
+  async onResized(listener: () => void): Promise<() => void> {
+    return isDesktop ? getCurrentWindow().onResized(listener) : () => {};
+  },
+  async setTheme(mode: ThemeMeta['mode']): Promise<void> {
+    if (isDesktop) await getCurrentWindow().setTheme(mode);
+  },
+};
 export const welcome = `# 从一页开始
 
 Inkloom 是一个把正文放在中心的 Markdown 编辑器。
