@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { useEditorStore } from '../../stores/useEditorStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { htmlToMarkdown } from '../../utils/markdownCodec';
+import { extractHeadings } from '../../utils/markdown';
 
 export type MenuTarget = { editor: Editor } | { textarea: HTMLTextAreaElement };
 export type MenuPoint = { x: number; y: number };
@@ -86,6 +87,20 @@ async function clipboard(target: MenuTarget, kind: 'copy' | 'cut' | 'markdown' |
   if (kind === 'cut' && unchanged()) replaceSource(textarea, '', from, to);
 }
 
+export function formatLocalDate(date = new Date()): string {
+  return `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+export function buildTableOfContents(markdown: string): string {
+  const parents: number[] = [];
+  return extractHeadings(markdown.replace(/^\uFEFF/u, '')).map(({ level, text }) => {
+    while (parents.length && parents[parents.length - 1] >= level) parents.pop();
+    const line = `${'  '.repeat(parents.length)}- ${text.replace(/\r?\n/g, ' ').trim()}`;
+    parents.push(level);
+    return line;
+  }).join('\n');
+}
+
 function buildEntries(target: MenuTarget, editLink: (editor: Editor) => void, pasteRich?: (editor: Editor) => Promise<void>): Entry[] {
   const editor = 'editor' in target ? target.editor : null;
   const source = 'textarea' in target ? target.textarea : null;
@@ -142,6 +157,24 @@ function buildEntries(target: MenuTarget, editLink: (editor: Editor) => void, pa
         (field) => sourceWrap(field, '\n\n| 列一 | 列二 | 列三 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n\n', ''),
       ) },
       codeBlock, quote, taskList,
+      { label: '当前日期', run: command(
+        (e) => { if (e.isEditable && !e.view.composing) e.chain().focus().insertContent(formatLocalDate()).run(); },
+        (field) => {
+          if (field.readOnly || field.dataset.composing === 'true') return;
+          const text = formatLocalDate();
+          const start = Math.max(Number(field.value.startsWith('\uFEFF')), field.selectionStart);
+          const end = Math.max(start, field.selectionEnd);
+          field.setSelectionRange(start, end);
+          if (document.execCommand?.('insertText', false, text)) useEditorStore.getState().setContent(field.value);
+          else replaceSource(field, text, start, end);
+        },
+      ) },
+      { label: '文章目录 (TOC)', run: () => {
+        const state = useEditorStore.getState();
+        const toc = buildTableOfContents(state.flushRichContent());
+        if (toc) state.insertMarkdown(toc);
+        else state.showFeedback('当前文档还没有标题。');
+      } },
     ]},
     null,
     { label: mode === 'rich' ? '切换到源码' : '切换到所见即所得', shortcut: `${modifier}/`, run: () => setMode(mode === 'rich' ? 'source' : 'rich') },

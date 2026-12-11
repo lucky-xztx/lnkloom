@@ -183,8 +183,10 @@ export function SettingsModal({ open, onClose, onExited }: { open: boolean; onCl
               })}</div>
             </Card>
             <Card title="界面布局">
-              <ToggleSwitch title="显示侧边栏" description="在正文旁显示文件与大纲。" checked={settings.showSidebar} onChange={(showSidebar) => void update({ showSidebar })} />
+              <ToggleSwitch title="显示侧边栏" description="在正文旁显示文件、大纲与搜索。" checked={settings.showSidebar} onChange={(showSidebar) => void update({ showSidebar })} />
               <RangeSlider title="侧边栏宽度" description="侧边栏展开时的默认宽度。" min={180} max={360} unit=" px" value={settings.sidebarWidth} onChange={(sidebarWidth) => void update({ sidebarWidth })} />
+              <ToggleSwitch title="侧栏写作桌宠" description="在侧栏底部显示墨灵小猫与专注计时。" checked={settings.showDeskPet} onChange={(showDeskPet) => void update({ showDeskPet })} />
+              <ToggleSwitch title="每日写作名言" description="在侧栏底部展示离线名言，可换一句或插入引用。" checked={settings.showDailyQuote} onChange={(showDailyQuote) => void update({ showDailyQuote })} />
               <ToggleSwitch title="显示状态栏" description="在窗口底部显示字数和主题切换。" checked={settings.showStatusBar} onChange={(showStatusBar) => void update({ showStatusBar })} />
             </Card>
             <MotionSettings />

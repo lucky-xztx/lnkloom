@@ -48,6 +48,8 @@ export interface AppSettings {
   customCss: string;
   showSidebar: boolean;
   sidebarWidth: number;
+  showDeskPet: boolean;
+  showDailyQuote: boolean;
   showStatusBar: boolean;
   fontFamily: string;
   codeFontFamily: string;
@@ -72,7 +74,7 @@ export interface AppSettings {
 
 export const defaultSettings: AppSettings = {
   theme: 'apple-glass', customCss: '', showSidebar: true, sidebarWidth: 252,
-  showStatusBar: true,
+  showStatusBar: true, showDeskPet: true, showDailyQuote: true,
   fontFamily: 'system', codeFontFamily: 'system',
   codeBlockStyle: 'macos', codeBlockLineNumbers: true,
   fontSize: 17, lineHeight: 1.75, contentMaxWidth: 780, defaultMode: 'rich',

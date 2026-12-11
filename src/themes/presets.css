@@ -28,9 +28,20 @@
   --ink-glass-bg: var(--ink-surface);
   --ink-glass-border: var(--ink-border);
   --ink-glass-highlight: transparent;
-  --ink-panel-radius: 13px;
-  --ink-modal-radius: 17px;
+  --ink-panel-radius: 14px;
+  --ink-modal-radius: 18px;
   --ink-card-radius: 12px;
+  --ink-control-radius: 9px;
+  --ink-pill-radius: 999px;
+  --ink-control-track: var(--ink-sidebar-bg);
+  --ink-control-border: transparent;
+  --ink-control-shadow: 0 0 0 transparent;
+  --ink-tab-active-bg: color-mix(in srgb, var(--ink-surface) 84%, var(--ink-accent) 16%);
+  --ink-tab-active-shadow: 0 1px 3px #1720331a, inset 0 1px 0 var(--ink-glass-highlight);
+  --ink-card-bg: color-mix(in srgb, var(--ink-surface) 74%, var(--ink-bg));
+  --ink-input-bg: color-mix(in srgb, var(--ink-bg) 78%, var(--ink-surface));
+  --ink-overlay-bg: var(--ink-glass-bg);
+  --ink-panel-shadow: 0 0 0 transparent;
   --ink-liquid-sheen: none;
   --ink-liquid-rim: inset 0 1px 0 var(--ink-glass-highlight);
   --ink-editor-bg: color-mix(in srgb, var(--ink-surface) 93%, var(--ink-bg));
@@ -110,9 +121,6 @@
   --ink-shadow: 0 14px 36px rgb(0 0 0 / .11), 0 3px 10px rgb(0 0 0 / .06);
   --ink-lens-fill: rgb(255 255 255 / .36);
   --ink-lens-shadow: 0 2px 6px rgb(0 0 0 / .07);
-  --ink-panel-radius: 18px;
-  --ink-modal-radius: 24px;
-  --ink-card-radius: 16px;
 }
 
 :root[data-theme='liquid-glass-dark'] {
@@ -138,11 +146,32 @@
   --ink-liquid-sheen: linear-gradient(160deg, rgb(255 255 255 / .14) 0%, rgb(255 255 255 / .03) 34%, transparent 64%, rgb(255 255 255 / .06) 100%);
   --ink-liquid-rim: inset 0 1px 0 rgb(255 255 255 / .28), inset 1px 0 0 rgb(255 255 255 / .14), inset 0 -1px 0 rgb(0 0 0 / .35), 0 0 0 .5px rgb(255 255 255 / .08);
   --ink-shadow: 0 16px 44px rgb(0 0 0 / .45), 0 3px 10px rgb(0 0 0 / .30);
-  --ink-panel-radius: 18px;
-  --ink-modal-radius: 24px;
-  --ink-card-radius: 16px;
+  --ink-lens-fill: rgb(255 255 255 / .09);
+  --ink-lens-shadow: 0 2px 8px rgb(0 0 0 / .28);
+  --ink-tab-accent-mix: 22%;
   --ink-mark-bg: #dec081;
   --ink-mark-fg: #1c1b1e;
+}
+
+:root:is([data-theme='liquid-glass'], [data-theme='liquid-glass-dark']) {
+  --ink-control-track: var(--ink-lens-fill);
+  --ink-control-border: var(--ink-glass-border);
+  --ink-control-shadow: var(--ink-liquid-rim), var(--ink-lens-shadow);
+  --ink-tab-active-bg: color-mix(in srgb, var(--ink-lens-fill), var(--ink-accent) var(--ink-tab-accent-mix, 18%));
+  --ink-tab-active-shadow: var(--ink-control-shadow);
+  --ink-card-bg: var(--ink-lens-fill);
+  --ink-overlay-bg: var(--ink-overlay-wash);
+  --ink-panel-shadow: var(--ink-shadow);
+}
+
+:root:is(:not([data-theme]), [data-theme='apple-glass'], [data-theme='apple-glass-dark']) {
+  --ink-control-track: color-mix(in srgb, var(--ink-sidebar-bg) 82%, transparent);
+  --ink-control-border: var(--ink-glass-border);
+  --ink-card-bg: color-mix(in srgb, var(--ink-surface) 64%, transparent);
+}
+
+:root:is([data-theme='obsidian-night'], [data-theme='slate-nord'], [data-theme='rose-pine']) {
+  --ink-tab-active-shadow: 0 1px 4px #00000045, inset 0 1px 0 #ffffff14;
 }
 
 :root[data-theme='vellum-paper'] {
@@ -205,13 +234,16 @@
     --ink-blur: none;
     --ink-glass-bg: var(--ink-surface);
     --ink-editor-bg: var(--ink-surface);
+    --ink-overlay-bg: var(--ink-surface);
+    --ink-card-bg: var(--ink-surface);
+    --ink-control-shadow: none;
+    --ink-panel-shadow: 0 0 0 transparent;
     --ink-canvas-bg: var(--ink-bg);
     --ink-liquid-sheen: none;
     --ink-liquid-rim: inset 0 1px 0 var(--ink-glass-highlight);
   }
-  :root[data-theme='liquid-glass'] {
-    --ink-sidebar-bg: #e2ebf8;
-    --ink-code-bg: #ebf3ff;
+  :root:is([data-theme='liquid-glass'], [data-theme='liquid-glass-dark']) {
+    --ink-tab-active-shadow: none;
     --ink-lens-fill: var(--ink-surface);
     --ink-lens-shadow: 0 0 0 1px var(--ink-border);
   }

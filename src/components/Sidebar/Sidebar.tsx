@@ -1,11 +1,14 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useRef, type PointerEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { BookOpenText, FilePlus2, FileText, Folder, FolderOpen, ListTree, Search } from 'lucide-react';
 import { useEditorStore } from '../../stores/useEditorStore';
+import { useSettingsStore } from '../../stores/useSettingsStore';
+import { defaultSettings } from '../../types/settings';
 import type { FileNode } from '../../types/document';
 import { extractHeadings } from '../../utils/markdown';
 import { smoothScrollElementTo } from '../../utils/motion';
 import { WorkspaceSearch, type WorkspaceSearchRequest } from './WorkspaceSearch';
+import { SidebarCompanion } from './SidebarCompanion';
 
 const FileTree = memo(function FileTreeView({ nodes, path }: { nodes: FileNode[]; path: string | null }) {
   return <ul className="file-tree">{nodes.map((node) => <li key={node.path}>
@@ -32,6 +35,47 @@ function jumpToHeading(line: number, index: number) {
     const frame = viewport.getBoundingClientRect();
     smoothScrollElementTo(viewport, viewport.scrollTop + rect.top - frame.top - (viewport.clientHeight - rect.height) / 2);
   }
+}
+
+const clampSidebarWidth = (width: number) => Math.round(Math.min(360, Math.max(180, width)));
+
+function SidebarResizer() {
+  const current = useSettingsStore((state) => state.settings.sidebarWidth);
+  const drag = useRef<{ pointer: number; x: number; initial: number; width: number } | null>(null);
+  function start(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0 || drag.current) return;
+    const handle = event.currentTarget;
+    const initial = Math.round(handle.previousElementSibling?.getBoundingClientRect().width ?? current);
+    drag.current = { pointer: event.pointerId, x: event.clientX, initial, width: initial };
+    handle.parentElement?.setAttribute('data-resizing', 'true');
+    handle.setPointerCapture(event.pointerId);
+    handle.focus({ preventScroll: true });
+  }
+  function move(event: PointerEvent<HTMLDivElement>) {
+    const state = drag.current;
+    if (!state || state.pointer !== event.pointerId) return;
+    state.width = clampSidebarWidth(state.initial + event.clientX - state.x);
+    document.documentElement.style.setProperty('--ink-sidebar-width', `${state.width}px`);
+    event.currentTarget.setAttribute('aria-valuenow', String(state.width));
+  }
+  function finish(event: PointerEvent<HTMLDivElement>) {
+    const state = drag.current;
+    if (!state || state.pointer !== event.pointerId) return;
+    drag.current = null;
+    event.currentTarget.parentElement?.removeAttribute('data-resizing');
+    if (state.width !== state.initial) void useSettingsStore.getState().update({ sidebarWidth: state.width });
+    else document.documentElement.style.setProperty('--ink-sidebar-width', `${current}px`);
+  }
+  return <div className="sidebar-resizer" role="separator" tabIndex={0} aria-orientation="vertical" aria-label="调整侧边栏宽度"
+    aria-valuemin={180} aria-valuemax={360} aria-valuenow={current} title="拖动调整宽度 · 双击恢复"
+    onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
+    onDoubleClick={() => void useSettingsStore.getState().update({ sidebarWidth: defaultSettings.sidebarWidth })}
+    onKeyDown={(event) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 180 : event.key === 'End' ? 360 : current + (event.key === 'ArrowLeft' ? -10 : 10);
+      void useSettingsStore.getState().update({ sidebarWidth: clampSidebarWidth(next) });
+    }} />;
 }
 
 export function Sidebar({ open, searchRequest }: { open: boolean; searchRequest?: WorkspaceSearchRequest | null }) {
@@ -61,8 +105,9 @@ export function Sidebar({ open, searchRequest }: { open: boolean; searchRequest?
       {!workspace && <div className="sidebar-hints" aria-label="操作提示">
         <strong>随手操作</strong>
         <p><span>切换源码</span><kbd>Ctrl/⌘ + /</kbd></p>
+        <p><span>文档查找</span><kbd>Ctrl/⌘ + F</kbd></p>
+        <p><span>另存文档</span><kbd>Ctrl/⌘ + ⇧S</kbd></p>
         <p><span>打开设置</span><kbd>Ctrl/⌘ + ,</kbd></p>
-        <p><span>段落与格式</span><kbd>右键正文</kbd></p>
       </div>}
     </div> : sidebarTab === 'search' ? <WorkspaceSearch request={open ? searchRequest : null} /> : <nav key="outline" className="sidebar-scroll ink-panel-in" aria-label="标题大纲">
       {headings.length === 0 ? <p className="sidebar-empty">添加标题后，大纲会显示在这里。</p>
@@ -71,6 +116,8 @@ export function Sidebar({ open, searchRequest }: { open: boolean; searchRequest?
             onClick={() => jumpToHeading(heading.line, index)}><span>{heading.text}</span><small aria-hidden="true">H{heading.level}</small></button>
         </li>)}</ul>}
     </nav>}
+    <SidebarCompanion visible={open} />
   </aside>
+  <SidebarResizer />
   </div>;
 }

@@ -163,7 +163,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     if (settings.status === 'fulfilled') {
       const loaded = settings.value;
       const folder = loaded.assetsFolderName.trim();
-      set({ settings: { ...loaded, theme: normalizeThemeId(loaded.theme), frameRateLimit: normalizeFrameRateLimit(loaded.frameRateLimit),
+      set({ settings: { ...defaultSettings, ...loaded, theme: normalizeThemeId(loaded.theme), frameRateLimit: normalizeFrameRateLimit(loaded.frameRateLimit),
         assetsFolderName: isValidAssetsFolderName(folder) ? folder : 'assets',
         fontFamily: normalizeFontChoice(loaded.fontFamily, false), codeFontFamily: normalizeFontChoice(loaded.codeFontFamily, true) } });
     }

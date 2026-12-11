@@ -52,6 +52,8 @@ mod tests {
             font_size: 19,
             code_block_style: "terminal".into(),
             code_block_line_numbers: false,
+            show_desk_pet: false,
+            show_daily_quote: false,
             ..AppSettings::default()
         };
         save_settings(dir.path(), settings.clone()).unwrap();
@@ -74,6 +76,8 @@ mod tests {
         assert_eq!(settings.line_height, AppSettings::default().line_height);
         assert_eq!(settings.code_block_style, "macos");
         assert!(settings.code_block_line_numbers);
+        assert!(settings.show_desk_pet);
+        assert!(settings.show_daily_quote);
     }
 
     #[test]

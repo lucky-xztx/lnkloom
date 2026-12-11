@@ -30,11 +30,13 @@ interface EditorState {
   feedback: string | null;
   initialize: (settingsReady?: Promise<void>) => Promise<void>;
   setContent: (content: string) => void;
-  registerRichSerializer: (serialize: (() => string) | null, replaceSources?: (mapping: Record<string, string>) => void) => void;
+  registerRichSerializer: (serialize: (() => string) | null, replaceSources?: (mapping: Record<string, string>) => void, insert?: (markdown: string) => boolean) => void;
+  insertMarkdown: (markdown: string) => boolean;
   flushRichContent: () => string;
   markDirty: () => void;
   setRichMetrics: (metrics: RichMetrics) => void;
   showNotice: (notice: string) => void;
+  showFeedback: (feedback: string) => void;
   setMode: (mode: EditorMode) => void;
   setSidebarTab: (tab: SidebarTab) => void;
   clearNotice: () => void;
@@ -85,6 +87,7 @@ async function printDocument(html: string, title: string) {
 let richContentGetter: (() => string) | null = null;
 let pendingRichContent = false;
 let replaceRichSources: ((mapping: Record<string, string>) => void) | undefined;
+let insertRichMarkdown: ((markdown: string) => boolean) | undefined;
 
 export const useEditorStore = create<EditorState>((set, get) => ({
   path: null, content: welcome, savedContent: welcome, dirty: false, mode: 'rich', documentId: 0,
@@ -103,10 +106,35 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }
   },
   setContent(content) { set({ content, dirty: content !== get().savedContent }); },
-  registerRichSerializer(serialize, replaceSources) {
+  registerRichSerializer(serialize, replaceSources, insert) {
     richContentGetter = serialize;
     replaceRichSources = replaceSources;
+    insertRichMarkdown = insert;
     if (!serialize) pendingRichContent = false;
+  },
+  insertMarkdown(markdown) {
+    const { editingLocked, mode, content } = get();
+    if (editingLocked || !markdown.trim()) return false;
+    if (mode === 'rich') return insertRichMarkdown?.(markdown) ?? false;
+    const field = document.querySelector<HTMLTextAreaElement>('#inkloom-source');
+    if (field?.readOnly || field?.dataset.composing === 'true') return false;
+    const value = field?.value ?? content.replace(/\r\n?/g, '\n');
+    // Keep the document BOM outside the insertion range, even after Select All.
+    const floor = Number(value.startsWith('\uFEFF'));
+    const from = Math.max(floor, field?.selectionStart ?? value.length);
+    const to = Math.max(from, field?.selectionEnd ?? value.length);
+    const preceding = value.slice(floor, from);
+    const following = value.slice(to);
+    const before = preceding ? '\n'.repeat(preceding.endsWith('\n\n') ? 0 : preceding.endsWith('\n') ? 1 : 2) : '';
+    const after = following ? '\n'.repeat(following.startsWith('\n\n') ? 0 : following.startsWith('\n') ? 1 : 2) : '';
+    const text = before + markdown.trim() + after;
+    if (field) {
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(from, to);
+      if (!document.execCommand?.('insertText', false, text)) field.setRangeText(text, from, to, 'end');
+      get().setContent(field.value);
+    } else get().setContent(value.slice(0, from) + text + following);
+    return true;
   },
   markDirty() {
     pendingRichContent = true;
@@ -128,6 +156,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     return content;
   },
   showNotice(notice) { set({ notice }); },
+  showFeedback(feedback) { set({ notice: null, feedback }); },
   setMode(mode) {
     if (mode === get().mode || get().editingLocked) return;
     if (mode === 'source') get().flushRichContent();

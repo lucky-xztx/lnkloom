@@ -284,7 +284,8 @@ function RichEditor({ find, closeFind }: FindProps) {
         if (src) tr.setNodeMarkup(pos, undefined, { ...node.attrs, src });
       });
       if (tr.docChanged) editor.view.dispatch(tr.setMeta('inkloomInternalPromote', true).setMeta('addToHistory', false));
-    });
+    }, (markdown) => !editor.isDestroyed && editor.isEditable && !editor.view.composing &&
+      editor.chain().focus().insertContent(markdownToHtml(markdown, true)).run());
     const stopSettings = useSettingsStore.subscribe(({ settings }, previous) => {
       if (settings.autoSave !== previous.settings.autoSave || settings.autoSaveDelayMs !== previous.settings.autoSaveDelayMs) scheduleSave();
     });
@@ -352,7 +353,9 @@ function SourceEditor({ find, closeFind }: FindProps) {
   return <>
     {find && closeFind && textarea && <FindReplaceBar request={find} onClose={closeFind} textarea={textarea} />}
     <EditorScroll><textarea ref={setTextarea} id="inkloom-source" className="source-editor ink-panel-in" value={content} readOnly={editingLocked} aria-label="Markdown 源码编辑区"
-      placeholder="写下第一句话…" spellCheck={spellCheck} onChange={(event) => setContent(event.currentTarget.value)} onKeyDown={sourceKey}
+      placeholder="写下第一句话…" spellCheck={spellCheck}
+      onCompositionStart={(event) => { event.currentTarget.dataset.composing = 'true'; }}
+      onCompositionEnd={(event) => { delete event.currentTarget.dataset.composing; }} onChange={(event) => setContent(event.currentTarget.value)} onKeyDown={sourceKey}
       onContextMenu={(event) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }); }} /></EditorScroll>
     {textarea && menu && !editingLocked && <EditorContextMenu point={menu} target={{ textarea }} onClose={closeMenu} onEditLink={editLink} />}
   </>;

@@ -102,6 +102,20 @@ describe('设置状态', () => {
     expect(useSettingsStore.getState().settings.fontSize).toBe(20);
   });
 
+  it('旧设置默认显示桌宠和名言，可分别保存关闭并恢复默认', async () => {
+    localStorage.setItem('inkloom.preview.settings', JSON.stringify({ showSidebar: false }));
+    const { load, update, reset } = useSettingsStore.getState();
+    await load();
+    expect(useSettingsStore.getState().settings).toMatchObject({ showDeskPet: true, showDailyQuote: true, showSidebar: false });
+    await update({ showDeskPet: false });
+    expect(useSettingsStore.getState().settings.showDailyQuote).toBe(true);
+    await update({ showDailyQuote: false });
+    await load();
+    expect(useSettingsStore.getState().settings).toMatchObject({ showDeskPet: false, showDailyQuote: false });
+    await reset();
+    expect(useSettingsStore.getState().settings).toMatchObject({ showDeskPet: true, showDailyQuote: true });
+  });
+
   it('恢复默认设置并清空自定义样式', async () => {
     await useSettingsStore.getState().update({ theme: 'slate-nord', lineHeight: 2, customCss: 'body { color: red; }' });
     await useSettingsStore.getState().reset();

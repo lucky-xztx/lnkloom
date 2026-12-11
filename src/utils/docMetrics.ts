@@ -1,4 +1,5 @@
 import { DOMSerializer, Fragment, type Node as PMNode, type Schema } from '@tiptap/pm/model';
+import { marked } from 'marked';
 import { countWords, extractHeadings, type Heading } from './markdown';
 import { htmlToMarkdown } from './markdownCodec';
 
@@ -55,4 +56,38 @@ export function computeRichMetrics(doc: PMNode): RichMetrics {
     if (block.heading) headings.push(block.heading);
   });
   return { wordCount, headings };
+}
+
+export interface DocumentStats {
+  words: number;
+  chars: number;
+  charsNoSpaces: number;
+  lines: number;
+  paragraphs: number;
+  headings: number;
+  codeBlocks: number;
+  readingMinutes: number;
+}
+
+export function estimateReadingMinutes(words: number): number {
+  return words > 0 ? Math.ceil(words / 300) : 0;
+}
+
+/** Calculate a snapshot only when the user asks; the status bar remains incremental. */
+export function computeDocumentStats(markdown: string): DocumentStats {
+  const text = markdown.replace(/^\uFEFF/u, '').replace(/\r\n?/g, '\n');
+  let chars = 0, charsNoSpaces = 0, lines = text ? 1 : 0;
+  for (const point of text) {
+    chars++;
+    if (point === '\n') lines++;
+    if (!/\s/u.test(point)) charsNoSpaces++;
+  }
+  let paragraphs = 0, headings = 0, codeBlocks = 0;
+  marked.walkTokens(marked.lexer(text), (token) => {
+    if (token.type === 'paragraph') paragraphs++;
+    else if (token.type === 'heading') headings++;
+    else if (token.type === 'code') codeBlocks++;
+  });
+  const words = countWords(text);
+  return { words, chars, charsNoSpaces, lines, paragraphs, headings, codeBlocks, readingMinutes: estimateReadingMinutes(words) };
 }
