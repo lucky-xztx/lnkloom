@@ -46,6 +46,11 @@ Inkloom 是一个把正文放在中心的 Markdown 编辑器。
 ## 快捷操作
 
 使用 **Ctrl / ⌘ + S** 保存；使用 **Ctrl / ⌘ + /** 切换编辑模式。
+
+\`\`\`python
+message = "Hello, Inkloom"
+print(message)
+\`\`\`
 `;
 
 export const desktop = {

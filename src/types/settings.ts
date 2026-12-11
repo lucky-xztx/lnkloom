@@ -1,5 +1,6 @@
 export type EditorMode = 'rich' | 'source';
 export type LineEnding = 'preserve' | 'lf' | 'crlf';
+export type CodeBlockStyle = 'macos' | 'minimal' | 'github' | 'terminal';
 
 export interface AppSettings {
   theme: string;
@@ -9,6 +10,8 @@ export interface AppSettings {
   showStatusBar: boolean;
   fontFamily: string;
   codeFontFamily: string;
+  codeBlockStyle: CodeBlockStyle;
+  codeBlockLineNumbers: boolean;
   fontSize: number;
   lineHeight: number;
   contentMaxWidth: number;
@@ -29,6 +32,7 @@ export const defaultSettings: AppSettings = {
   showStatusBar: true,
   fontFamily: '"SF Pro Text", "Segoe UI Variable Text", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif',
   codeFontFamily: '"JetBrains Mono", "Cascadia Code", "SF Mono", ui-monospace, monospace',
+  codeBlockStyle: 'macos', codeBlockLineNumbers: true,
   fontSize: 17, lineHeight: 1.75, contentMaxWidth: 780, defaultMode: 'rich',
   autoSave: false, autoSaveDelayMs: 800, spellCheck: false, typewriterMode: false,
   focusMode: false, tabSize: 2, lineEnding: 'preserve',

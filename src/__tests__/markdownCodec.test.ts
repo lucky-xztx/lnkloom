@@ -47,6 +47,25 @@ describe('Markdown 转换', () => {
     expect(html).not.toMatch(/<(sup|sub|mark|del)>/);
   });
 
+  it.each(['python', 'rust', 'inkloom/custom'])('保留围栏语言 %s 和正文字符', (language) => {
+    const markdown = `\`\`\`${language}\nvalue = "==a== ^2^ ~1~"\n\`\`\``;
+    const html = markdownToHtml(markdown);
+    expect(html).toContain(`class="language-${language}"`);
+    expect(htmlToMarkdown(html)).toBe(markdown);
+    expect(richTextSupported(markdown)).toBe(true);
+  });
+
+  it('保留代码真实末尾空行，不为编辑器生成额外空行', () => {
+    const markdown = '```python\nprint(1)\n\n```';
+    const html = markdownToHtml(markdown, true);
+    expect(html).toContain('print(1)\n</code>');
+    expect(htmlToMarkdown(html, true)).toBe(markdown);
+  });
+
+  it('不在富文本模式丢弃围栏的额外参数', () => {
+    expect(richTextSupported('```python {line=2}\nx = 1\n```')).toBe(false);
+  });
+
   it('不将不可信原始 HTML 或非文档 URL 带进编辑器', () => {
     const html = markdownToHtml('<script>不进入编辑区</script>\n\n<a href="javascript:alert(0)" onclick="alert(0)">文字</a>\n\n[可用](https://example.com)');
     expect(html).toContain('href="https://example.com"');

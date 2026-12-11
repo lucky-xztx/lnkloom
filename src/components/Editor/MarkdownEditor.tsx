@@ -1,4 +1,8 @@
-import { EditorContent, Extension, markInputRule, useEditor, type Editor } from '@tiptap/react';
+import { EditorContent, Extension, markInputRule, ReactNodeViewRenderer, useEditor, type Editor } from '@tiptap/react';
+import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+import { common, createLowlight } from 'lowlight';
+import dockerfile from 'highlight.js/lib/languages/dockerfile';
+import { CodeBlockView } from './CodeBlockView';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import TaskList from '@tiptap/extension-task-list';
@@ -45,10 +49,21 @@ const writingShortcuts = Extension.create({
   },
 });
 
+const lowlight = createLowlight(common);
+lowlight.register('dockerfile', dockerfile);
+// Unknown fence labels round-trip unchanged, without trying every grammar on each edit.
+const codeBlock = CodeBlockLowlight.extend({
+  addNodeView() { return ReactNodeViewRenderer(CodeBlockView); },
+}).configure({
+  // Preserve unlabeled fences; only the view falls back to plain text.
+  defaultLanguage: null,
+  lowlight: { ...lowlight, highlightAuto: (code: string) => lowlight.highlight('plaintext', code) },
+});
+
 const extensions = [
-  StarterKit.configure({ underline: false, link: { openOnClick: false, autolink: false, linkOnPaste: false } }),
+  StarterKit.configure({ codeBlock: false, underline: false, link: { openOnClick: false, autolink: false, linkOnPaste: false } }),
   Placeholder.configure({ placeholder: '写下第一句话…' }),
-  TaskList, TaskItem.configure({ nested: true }), Typography, Underline, writingShortcuts,
+  TaskList, TaskItem.configure({ nested: true }), Typography, Underline, writingShortcuts, codeBlock,
   Highlight.extend({
     addInputRules() { return [markInputRule({ find: /(?<![=\\])(==([^=\n]+)==)$/u, type: this.type })]; },
   }).configure({ multicolor: false }),
@@ -93,7 +108,7 @@ function menuKey(event: KeyboardEvent) {
 function RichEditor() {
   const [menu, setMenu] = useState<MenuPoint | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
-  const [initial] = useState(() => markdownToHtml(useEditorStore.getState().content));
+  const [initial] = useState(() => markdownToHtml(useEditorStore.getState().content, true));
   const spellCheck = useSettingsStore((state) => state.settings.spellCheck);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editor = useEditor({
@@ -117,7 +132,7 @@ function RichEditor() {
   });
   useLayoutEffect(() => {
     if (!editor) return;
-    useEditorStore.getState().registerRichSerializer(() => htmlToMarkdown(editor.getHTML()));
+    useEditorStore.getState().registerRichSerializer(() => htmlToMarkdown(editor.getHTML(), true));
     return () => {
       if (timer.current !== null) clearTimeout(timer.current);
       useEditorStore.getState().registerRichSerializer(null);

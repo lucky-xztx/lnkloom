@@ -9,11 +9,13 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        onlyExplicitManualChunks: true,
         manualChunks(id) {
           if (!id.includes('/node_modules/')) return;
-          if (/\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
           if (/\/(?:@tiptap\/|prosemirror-[^/]+\/)/.test(id)) return 'vendor-tiptap';
+          if (/\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
           if (/\/(marked|turndown)\//.test(id)) return 'vendor-markdown';
+          if (/\/(lowlight|highlight\.js)\//.test(id)) return 'vendor-highlight';
           if (id.includes('/lucide-react/')) return 'vendor-icons';
         },
       },

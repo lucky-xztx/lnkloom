@@ -48,6 +48,8 @@ mod tests {
         let settings = AppSettings {
             theme: "vellum-paper".into(),
             font_size: 19,
+            code_block_style: "terminal".into(),
+            code_block_line_numbers: false,
             ..AppSettings::default()
         };
         save_settings(dir.path(), settings.clone()).unwrap();
@@ -68,6 +70,21 @@ mod tests {
         assert!(!settings.show_sidebar);
         assert_eq!(settings.font_size, 12);
         assert_eq!(settings.line_height, AppSettings::default().line_height);
+        assert_eq!(settings.code_block_style, "macos");
+        assert!(settings.code_block_line_numbers);
+    }
+
+    #[test]
+    fn invalid_code_block_style_uses_default() {
+        let dir = tempdir().unwrap();
+        fs::write(
+            dir.path().join(SETTINGS_FILENAME),
+            r#"{"codeBlockStyle":"legacy","codeBlockLineNumbers":false}"#,
+        )
+        .unwrap();
+        let settings = load_settings(dir.path()).unwrap();
+        assert_eq!(settings.code_block_style, "macos");
+        assert!(!settings.code_block_line_numbers);
     }
 
     #[test]

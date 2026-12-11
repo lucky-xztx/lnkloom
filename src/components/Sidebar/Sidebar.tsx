@@ -47,11 +47,17 @@ export function Sidebar() {
       {tree.length > 0 ? <nav className="sidebar-scroll" aria-label="工作区文件"><FileTree nodes={tree} path={path} /></nav>
         : <div className="sidebar-empty"><BookOpenText size={22} /><p>{workspace ? '这个文件夹里还没有 Markdown 文档。' : '打开文件夹，在这里浏览 Markdown 文档。'}</p>
           {!workspace && <button className="subtle-button" onClick={() => void openWorkspace()}>打开文件夹</button>}</div>}
+      {!workspace && <div className="sidebar-hints" aria-label="操作提示">
+        <strong>随手操作</strong>
+        <p><span>切换源码</span><kbd>Ctrl/⌘ + /</kbd></p>
+        <p><span>打开设置</span><kbd>Ctrl/⌘ + ,</kbd></p>
+        <p><span>段落与格式</span><kbd>右键正文</kbd></p>
+      </div>}
     </> : <nav className="sidebar-scroll" aria-label="标题大纲">
       {headings.length === 0 ? <p className="sidebar-empty">添加标题后，大纲会显示在这里。</p>
         : <ul className="outline">{headings.map((heading, index) => <li key={`${heading.line}-${index}`}>
-          <button style={{ paddingInlineStart: `${12 + (heading.level - 1) * 10}px` }} title={heading.text}
-            onClick={() => jumpToHeading(heading.line, index)}>{heading.text}</button>
+          <button data-heading-level={heading.level} style={{ paddingInlineStart: `${10 + (heading.level - 1) * 9}px` }} title={heading.text}
+            onClick={() => jumpToHeading(heading.line, index)}><span>{heading.text}</span><small aria-hidden="true">H{heading.level}</small></button>
         </li>)}</ul>}
     </nav>}
   </aside>;

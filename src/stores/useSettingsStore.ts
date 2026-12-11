@@ -34,6 +34,8 @@ export async function applySettings(settings: AppSettings): Promise<void> {
   try { localStorage.setItem('inkloom.startup.theme', settings.theme); } catch { /* startup hint is optional */ }
   root.style.setProperty('--ink-font-family', settings.fontFamily || defaultSettings.fontFamily);
   root.style.setProperty('--ink-code-font', settings.codeFontFamily || defaultSettings.codeFontFamily);
+  root.dataset.codeStyle = settings.codeBlockStyle;
+  root.dataset.codeLines = String(settings.codeBlockLineNumbers);
   root.style.setProperty('--ink-font-size', `${settings.fontSize}px`);
   root.style.setProperty('--ink-line-height', String(settings.lineHeight));
   root.style.setProperty('--ink-content-max-width', `${settings.contentMaxWidth}px`);

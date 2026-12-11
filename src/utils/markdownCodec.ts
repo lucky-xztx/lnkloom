@@ -1,7 +1,8 @@
-import { Marked, type TokenizerAndRendererExtension } from 'marked';
+import { Marked, Renderer, type TokenizerAndRendererExtension } from 'marked';
 import TurndownService from 'turndown';
 
 const allowedElements = new Set('p br h1 h2 h3 h4 h5 h6 strong em s del a ul ol li blockquote pre code hr img input sup sub mark u'.split(' '));
+const safeFenceLanguage = /^[\w+.#:/-]+$/;
 const safeInlineTag = /^<\/?(?:sup|sub|mark|u)>$/i;
 
 function inlineFormat(tag: 'sup' | 'sub' | 'mark', opener: RegExp, expression: RegExp): TokenizerAndRendererExtension {
@@ -64,12 +65,24 @@ export function richTextSupported(markdown: string): boolean {
       if (tasks > 0 && (token.ordered || tasks !== token.items.length)) supported = false;
     }
     if (token.type === 'link' && !safeUrl(token.href, false)) supported = false;
+    // The rich editor stores one label, not renderer-specific attributes in the info string.
+    if (token.type === 'code' && token.lang && !safeFenceLanguage.test(token.lang.trim())) supported = false;
   });
   return supported;
 }
 
-export function markdownToHtml(markdown: string): string {
-  const root = template(markdownParser.parse(markdown.replace(/^\uFEFF/, ''), { gfm: true, async: false }));
+export function markdownToHtml(markdown: string, editorContent = false): string {
+  // Usual HTML rendering appends one newline. The editor needs the token body exactly as written.
+  const renderer = editorContent ? new Renderer() : undefined;
+  if (renderer) {
+    renderer.code = ({ lang, text }) => {
+      const label = lang?.trim().split(/\s+/)[0] ?? '';
+      const language = safeFenceLanguage.test(label) ? ` class="language-${label}"` : '';
+      const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+      return `<pre><code${language}>${escaped}</code></pre>\n`;
+    };
+  }
+  const root = template(markdownParser.parse(markdown.replace(/^\uFEFF/, ''), { gfm: true, async: false, ...(renderer ? { renderer } : {}) }));
   for (const node of root.content.querySelectorAll('*')) {
     const tag = node.localName;
     if (!allowedElements.has(tag)) {
@@ -83,7 +96,7 @@ export function markdownToHtml(markdown: string): string {
         (tag === 'img' && name === 'alt') ||
         ((tag === 'a' || tag === 'img') && name === 'title') ||
         (tag === 'ol' && name === 'start' && /^\d+$/.test(value)) ||
-        (tag === 'code' && name === 'class' && /^language-[\w+.#-]+$/.test(value)) ||
+        (tag === 'code' && name === 'class' && value.startsWith('language-') && safeFenceLanguage.test(value.slice('language-'.length))) ||
         (tag === 'input' && (name === 'checked' || (name === 'type' && value === 'checkbox')));
       if (!keep) node.removeAttribute(name);
     }
@@ -100,8 +113,12 @@ export function markdownToHtml(markdown: string): string {
   return root.innerHTML;
 }
 
-export function htmlToMarkdown(html: string): string {
+export function htmlToMarkdown(html: string, editorContent = false): string {
   const root = template(html);
+  if (editorContent) {
+    // Restore the separator expected by Turndown without trimming a real blank line.
+    for (const code of root.content.querySelectorAll('pre > code')) code.append('\n');
+  }
   for (const task of root.content.querySelectorAll('li[data-type="taskItem"]')) {
     task.querySelector(':scope > label')?.remove();
     const marker = document.createElement('input');

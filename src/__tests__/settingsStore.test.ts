@@ -8,6 +8,15 @@ beforeEach(async () => {
 });
 
 describe('设置状态', () => {
+  it('即时切换代码块外观和行号，并写入预览配置', async () => {
+    expect(document.documentElement.dataset.codeStyle).toBe('macos');
+    expect(document.documentElement.dataset.codeLines).toBe('true');
+    await useSettingsStore.getState().update({ codeBlockStyle: 'terminal', codeBlockLineNumbers: false });
+    expect(document.documentElement.dataset.codeStyle).toBe('terminal');
+    expect(document.documentElement.dataset.codeLines).toBe('false');
+    await useSettingsStore.getState().load();
+    expect(useSettingsStore.getState().settings).toMatchObject({ codeBlockStyle: 'terminal', codeBlockLineNumbers: false });
+  });
   it('使用内置预设和默认排版', () => {
     expect(useSettingsStore.getState().settings).toEqual(defaultSettings);
     expect(useSettingsStore.getState().themes.map((theme) => theme.id)).toEqual([

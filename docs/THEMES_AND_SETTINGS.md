@@ -33,6 +33,12 @@
 
 文件名（不含 `.css`）用字母或数字开头，其余可用字母、数字、`-` 或 `_`，最长 64 个字符。应用仅扫描该目录的普通 CSS 文件，不沿符号链接读取，并限制单主题大小。自定义 CSS 可能改变或遮挡界面，只使用可信样式。应用级设置中的 CSS 在主题之后加载，覆盖主题同等优先级的规则；直接在设置里选择的排版参数用根节点变量明确生效。应用不提供在线主题下载。
 
+## 代码块
+
+在所见即所得模式中，通过代码块顶部的下拉框选择语言，语言会保存为 Markdown 围栏标签。一键复制只复制代码文本。普通单一标签即使未登记在语言列表中，也会保留并以纯文本显示；围栏带额外参数时建议在源码模式编辑。
+
+在「写作设置 → 代码块」选择样式：`macos`（macOS 窗口，默认）、`minimal`（极简现代）、`github`（GitHub 文档）或 `terminal`（深色终端）。行号与代码字体可以单独设置。样式和行号只影响显示，不写进 Markdown。
+
 ## `settings.json`
 
 | 分类 | 字段与默认值 |
@@ -40,6 +46,7 @@
 | 外观 | `theme: "apple-glass"`、`customCss: ""`、`showSidebar: true`、`sidebarWidth: 252`、`showStatusBar: true` |
 | 排版 | `fontFamily`（优先 SF Pro Text、Segoe UI Variable Text、苹方、微软雅黑）、`codeFontFamily`（优先 JetBrains Mono、Cascadia Code、SF Mono）、`fontSize: 17`、`lineHeight: 1.75`、`contentMaxWidth: 780` |
 | 写作 | `defaultMode: "rich"`（或 `source`）、`autoSave: false`、`autoSaveDelayMs: 800`、`spellCheck: false`、`typewriterMode: false`、`focusMode: false`、`tabSize: 2`、`lineEnding: "preserve"`（或 `lf`/`crlf`） |
+| 代码块 | `codeBlockStyle: "macos"`、`codeBlockLineNumbers: true` |
 | 图片（预留，M4 接入） | `imageInsertStrategy: "relative"`、`assetsFolderName: "assets"` |
 
 配置首次使用默认值；读取旧配置时对缺失字段补默认值，不要求用户手动添加新字段。无效 JSON 不会自动覆盖，可以在设置中主动恢复默认值。当前仅保证已知字段，下游版本新增属性不会由旧版本保留。自动保存默认关闭；启用后只保存已有路径的文档，首次保存仍由用户选择位置。

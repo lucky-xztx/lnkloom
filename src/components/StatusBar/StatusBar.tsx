@@ -1,4 +1,4 @@
-import { Circle, Settings2 } from 'lucide-react';
+import { Circle, Palette, Settings2 } from 'lucide-react';
 import { useDeferredValue, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useEditorStore } from '../../stores/useEditorStore';
@@ -17,12 +17,14 @@ export function StatusBar({ onSettings }: { onSettings: () => void }) {
       {dirty && <span className="sr-only">未保存</span>}
     </span>
     <div className="status-actions">
-      <span>{words} 字词</span>
+      <span className="status-word-count">{words} 字词</span>
       <button className="subtle-button" onClick={() => setMode(mode === 'rich' ? 'source' : 'rich')}>{mode === 'rich' ? '所见即所得' : '源码'}</button>
-      <select aria-label="快速切换主题" value={theme} onChange={(event) => void update({ theme: event.target.value })}>
-        {!themes.some((preset) => preset.id === theme) && <option value={theme}>主题不可用</option>}
-        {themes.map((theme) => <option key={theme.id} value={theme.id}>{theme.name}</option>)}
-      </select>
+      <label className="status-theme"><Palette size={12} aria-hidden="true" />
+        <select aria-label="快速切换主题" value={theme} onChange={(event) => void update({ theme: event.target.value })}>
+          {!themes.some((preset) => preset.id === theme) && <option value={theme}>主题不可用</option>}
+          {themes.map((theme) => <option key={theme.id} value={theme.id}>{theme.name}</option>)}
+        </select>
+      </label>
       <button className="icon-button" title="设置" aria-label="打开设置" onClick={onSettings}><Settings2 size={15} /></button>
     </div>
   </footer>;

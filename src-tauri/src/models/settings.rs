@@ -25,6 +25,8 @@ pub struct AppSettings {
     pub show_status_bar: bool,
     pub font_family: String,
     pub code_font_family: String,
+    pub code_block_style: String,
+    pub code_block_line_numbers: bool,
     pub font_size: u8,
     pub line_height: f32,
     pub content_max_width: u16,
@@ -50,6 +52,8 @@ impl Default for AppSettings {
             show_status_bar: true,
             font_family: "\"SF Pro Text\", \"Segoe UI Variable Text\", \"PingFang SC\", \"Microsoft YaHei UI\", system-ui, sans-serif".into(),
             code_font_family: "\"JetBrains Mono\", \"Cascadia Code\", \"SF Mono\", ui-monospace, monospace".into(),
+            code_block_style: "macos".into(),
+            code_block_line_numbers: true,
             font_size: 17,
             line_height: 1.75,
             content_max_width: 780,
@@ -75,6 +79,12 @@ impl AppSettings {
         self.content_max_width = self.content_max_width.clamp(460, 1100);
         self.auto_save_delay_ms = self.auto_save_delay_ms.clamp(300, 5000);
         self.tab_size = self.tab_size.clamp(2, 8);
+        if !matches!(
+            self.code_block_style.as_str(),
+            "macos" | "minimal" | "github" | "terminal"
+        ) {
+            self.code_block_style = "macos".into();
+        }
         self
     }
 }
