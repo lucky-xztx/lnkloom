@@ -93,6 +93,19 @@ describe('首次保存的草稿图片', () => {
     expect(editor()).toMatchObject({ path: 'note.md', content: saved, savedContent: saved, dirty: false });
   });
 
+  it('Markdown 与带宽度的 HTML 混用草稿地址时，阻止写入失效引用', async () => {
+    flags.desktop = true;
+    const content = `${draft}\n\n<img src="${reference}" alt="宽图" width="50%">`;
+    useEditorStore.setState({ path: 'existing.md', mode: 'source', content, savedContent: '# 原文', dirty: true });
+    const write = vi.spyOn(desktop, 'saveDocumentWithDrafts');
+    const plain = vi.spyOn(desktop, 'saveDocument');
+    await editor().save();
+    expect(write).not.toHaveBeenCalled();
+    expect(plain).not.toHaveBeenCalled();
+    expect(editor()).toMatchObject({ path: 'existing.md', content, savedContent: '# 原文', dirty: true, busy: false,
+      notice: expect.stringContaining('请改为普通 Markdown 图片语法') });
+  });
+
   it('迁移期间改写的源码仍然保留且引用同步', async () => {
     flags.desktop = true;
     useEditorStore.setState({ path: 'note.md', mode: 'source', content: draft, savedContent: '', dirty: true });

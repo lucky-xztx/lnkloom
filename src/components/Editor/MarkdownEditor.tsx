@@ -1,4 +1,4 @@
-import { EditorContent, Extension, markInputRule, ReactNodeViewRenderer, useEditor, type Editor } from '@tiptap/react';
+import { EditorContent, Extension, markInputRule, mergeAttributes, ReactNodeViewRenderer, useEditor, type Editor } from '@tiptap/react';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import Image from '@tiptap/extension-image';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
@@ -8,7 +8,7 @@ import { CodeBlockView } from './CodeBlockView';
 import { ImageView } from './ImageView';
 import { desktop, isDesktop } from '../../bridge/tauri';
 import { setCachedImagePreview } from '../../utils/imageCache';
-import { draftImageSrc, hasRichClipboardContent, maxImageBytes, rasterMime, sanitizePastedHtml } from '../../utils/pasteSanitizer';
+import { draftImageSrc, hasRichClipboardContent, maxImageBytes, rasterMime, safeFenceLanguage, safeImageWidth, sanitizePastedHtml } from '../../utils/pasteSanitizer';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import TaskList from '@tiptap/extension-task-list';
@@ -22,12 +22,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { EditorContextMenu, type MenuPoint } from './EditorContextMenu';
 import { useEditorStore } from '../../stores/useEditorStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
-import { htmlToMarkdown, markdownToHtml } from '../../utils/markdownCodec';
+import { htmlToMarkdown, isOutOfScopeLocalImageSrc, markdownToHtml, richTextSupported } from '../../utils/markdownCodec';
 import { smoothScrollElementTo } from '../../utils/motion';
 import { createIncrementalHighlightPlugin } from '../../utils/incrementalHighlight';
 import { computeRichMetrics } from '../../utils/docMetrics';
 import { createRichSearchPlugin } from '../../utils/richSearchPlugin';
 import { FindReplaceBar, type FindRequest } from './FindReplaceBar';
+import { richFormatExtensions } from './extensions/RichExtensions';
 
 interface FindProps { find?: FindRequest | null; closeFind?: () => void }
 const searchDecorations = Extension.create({
@@ -70,6 +71,18 @@ const lowlight = createLowlight(common);
 lowlight.register('dockerfile', dockerfile);
 // Unknown fence labels round-trip unchanged, without trying every grammar on each edit.
 const codeBlock = CodeBlockLowlight.extend({
+  addAttributes() {
+    return { ...this.parent?.(), meta: { default: '', rendered: false,
+      parseHTML: (element: HTMLElement) => element.querySelector(':scope > code')?.getAttribute('data-meta') ?? element.getAttribute('data-meta') ?? '',
+    } };
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    const { language, meta } = node.attrs;
+    const attrs: Record<string, string> = {};
+    if (typeof language === 'string' && safeFenceLanguage.test(language)) attrs.class = `${this.options.languageClassPrefix}${language}`;
+    if (typeof meta === 'string' && meta) attrs['data-meta'] = meta;
+    return ['pre', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), ['code', attrs, 0]];
+  },
   addNodeView() { return ReactNodeViewRenderer(CodeBlockView); },
   addProseMirrorPlugins() {
     // Keep CodeBlock's VS Code paste handler, but not the full-document highlight plugin.
@@ -84,6 +97,25 @@ const codeBlock = CodeBlockLowlight.extend({
 });
 
 const inkloomImage = Image.extend({
+  addAttributes() {
+    const inherited = this.parent?.();
+    return { ...inherited, src: {
+      default: null,
+      parseHTML: (element: HTMLElement) => {
+        const local = element.dataset.localSrc;
+        return local && isOutOfScopeLocalImageSrc(local) ? local : element.getAttribute('src');
+      },
+      renderHTML: ({ src }: { src: string | null }) => src ? isOutOfScopeLocalImageSrc(src) ? { 'data-local-src': src } : { src } : {},
+    }, width: { default: null,
+      parseHTML: (element: HTMLElement) => safeImageWidth(element.dataset.width ?? element.getAttribute('width') ?? ''),
+      renderHTML: ({ width }: { width?: string }) => { const safe = safeImageWidth(width ?? ''); return safe ? { 'data-width': safe } : {}; },
+    } };
+  },
+  parseHTML() {
+    return [...(this.parent?.() ?? []), { tag: 'img[data-local-src]:not([src])',
+      getAttrs: (element) => isOutOfScopeLocalImageSrc(element.getAttribute('data-local-src') ?? '') ? null : false,
+    }];
+  },
   addNodeView() { return ReactNodeViewRenderer(ImageView); },
   addInputRules() { return []; }, // All display and clipboard paths go through the allowed image types.
 }).configure({ inline: true, allowBase64: true });
@@ -166,7 +198,7 @@ const extensions = [
   StarterKit.configure({ codeBlock: false, underline: false, trailingNode: false, link: { openOnClick: false, autolink: false, linkOnPaste: false } }),
   Placeholder.configure({ placeholder: '写下第一句话…' }),
   TaskList, TaskItem.configure({ nested: true }), Typography, Underline, writingShortcuts, codeBlock, inkloomImage,
-  Table.configure({ resizable: false, renderWrapper: true }), TableRow, TableHeader, TableCell, searchDecorations,
+  Table.configure({ resizable: false, renderWrapper: true }), TableRow, TableHeader, TableCell, searchDecorations, ...richFormatExtensions,
   Highlight.extend({
     addInputRules() { return [markInputRule({ find: /(?<![=\\])(==([^=\n]+)==)$/u, type: this.type })]; },
   }).configure({ multicolor: false }),
@@ -284,8 +316,14 @@ function RichEditor({ find, closeFind }: FindProps) {
         if (src) tr.setNodeMarkup(pos, undefined, { ...node.attrs, src });
       });
       if (tr.docChanged) editor.view.dispatch(tr.setMeta('inkloomInternalPromote', true).setMeta('addToHistory', false));
-    }, (markdown) => !editor.isDestroyed && editor.isEditable && !editor.view.composing &&
-      editor.chain().focus().insertContent(markdownToHtml(markdown, true)).run());
+    }, (markdown) => {
+      if (editor.isDestroyed || !editor.isEditable || editor.view.composing) return false;
+      if (!richTextSupported(markdown)) {
+        useEditorStore.getState().showFeedback('这段内容不能无损插入，请在源码模式编辑。');
+        return false;
+      }
+      return editor.chain().focus().insertContent(markdownToHtml(markdown, true)).run();
+    });
     const stopSettings = useSettingsStore.subscribe(({ settings }, previous) => {
       if (settings.autoSave !== previous.settings.autoSave || settings.autoSaveDelayMs !== previous.settings.autoSaveDelayMs) scheduleSave();
     });

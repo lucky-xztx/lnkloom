@@ -16,7 +16,7 @@ describe('网页剪贴板清洗', () => {
   it('把内联样式转为 Markdown 语义并保留段落边界', () => {
     const html = sanitizePastedHtml('<div style="color: red"><span style="font-weight:700;font-style:italic">标题</span></div>'
       + '<div>H<span style="vertical-align:sub">2</span>O <span style="text-decoration:underline">下划线</span></div>');
-    expect(html).toBe('<p><strong><em>标题</em></strong></p><p>H<sub>2</sub>O <u>下划线</u></p>');
+    expect(html).toBe('<p><span data-color="red"><strong><em>标题</em></strong></span></p><p>H<sub>2</sub>O <u>下划线</u></p>');
     expect(htmlToMarkdown(html)).toContain('H~2~O');
   });
 

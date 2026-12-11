@@ -2,7 +2,7 @@ import { common, createLowlight } from 'lowlight';
 import { Lexer, marked, Tokenizer, type Token } from 'marked';
 import { isValidAssetsFolderName } from '../types/settings';
 import { markdownToHtml } from './markdownCodec';
-import { draftImageSrc, isRasterDataUrl } from './pasteSanitizer';
+import { draftImageSrc, isRasterDataUrl, readEmbedSource, safeImageWidth, safeTextColor, sanitizeStaticHtmlPreview } from './pasteSanitizer';
 
 export type ResolveExportImage = (src: string) => Promise<string | null | undefined>;
 
@@ -35,6 +35,73 @@ function fragment(markdown: string): HTMLTemplateElement {
   const root = document.createElement('template');
   // Use the editor's allowlist and inline syntax; keep URLs inert in template content.
   root.innerHTML = markdownToHtml(markdown, true);
+  root.content.querySelectorAll('[data-type="frontmatter"], [data-type="html-comment"]').forEach((node) => node.remove());
+  const callouts: Record<string, string> = { note: '备注', tip: '提示', important: '重要', warning: '警告', caution: '注意' };
+  for (const node of root.content.querySelectorAll<HTMLElement>('[data-type]')) {
+    const { type, raw, tex, id } = node.dataset;
+    switch (type) {
+      case 'callout': {
+        const quote = document.createElement('blockquote');
+        quote.className = 'export-callout';
+        const title = document.createElement('strong');
+        const kind = node.dataset.callout ?? '';
+        quote.dataset.callout = Object.hasOwn(callouts, kind) ? kind : 'note';
+        title.textContent = [callouts[quote.dataset.callout], node.dataset.title].filter(Boolean).join(' · ');
+        const head = document.createElement('p');
+        head.append(title);
+        quote.append(head, ...node.childNodes);
+        node.replaceWith(quote);
+        break;
+      }
+      case 'details': node.setAttribute('open', ''); node.removeAttribute('data-open'); break;
+      case 'math-block': case 'math-inline': {
+        node.className = type === 'math-block' ? 'export-math export-math-block' : 'export-math';
+        node.dataset.exportTex = tex ?? '';
+        node.textContent = tex ?? '';
+        break;
+      }
+      case 'footnote-ref': node.textContent = `[^${id ?? ''}]`; break;
+      case 'footnote-def': {
+        node.className = 'export-footnote';
+        const label = document.createElement('strong');
+        label.textContent = `脚注 ${id ?? ''}`;
+        const head = document.createElement('p');
+        head.append(label);
+        node.prepend(head);
+        break;
+      }
+      case 'raw-html': node.innerHTML = sanitizeStaticHtmlPreview(raw ?? ''); node.removeAttribute('data-raw'); break;
+      case 'embed-block': {
+        const embed = readEmbedSource(raw ?? '');
+        const paragraph = document.createElement('p');
+        paragraph.className = 'export-embed';
+        if (!embed) paragraph.textContent = '媒体引用（地址不可预览）';
+        else {
+          paragraph.append(`${embed.title || (embed.kind === 'iframe' ? '网页引用' : embed.kind === 'video' ? '视频引用' : '音频引用')}：`);
+          if (/^https?:\/\//i.test(embed.src)) {
+            const link = document.createElement('a');
+            link.setAttribute('href', embed.src);
+            link.textContent = embed.src;
+            paragraph.append(link);
+          } else paragraph.append(embed.src);
+        }
+        node.replaceWith(paragraph);
+        break;
+      }
+    }
+  }
+  for (const node of root.content.querySelectorAll<HTMLElement>('[data-align]')) {
+    const align = node.dataset.align ?? '';
+    if (/^(left|center|right|justify)$/.test(align)) node.style.textAlign = align;
+  }
+  for (const node of root.content.querySelectorAll<HTMLElement>('span[data-color]')) {
+    const color = safeTextColor(node.dataset.color ?? '');
+    if (color) node.style.color = color;
+  }
+  for (const image of root.content.querySelectorAll<HTMLImageElement>('img[data-width]')) {
+    const width = safeImageWidth(image.dataset.width ?? '');
+    if (width) image.style.width = width;
+  }
   return root;
 }
 
@@ -97,6 +164,15 @@ export const exportDocumentCss = `
 .export-document hr{border:0;border-top:1px solid #bbc3cc;margin:1.4em 0}
 .export-document img{max-width:100%;height:auto;break-inside:avoid;vertical-align:middle}
 .export-document .export-image-alt{color:#536174;font-style:italic}
+.export-document .export-callout,.export-document .export-footnote,.export-document details,.export-document .export-embed{padding:.4em .75em;border:1px solid #d7dde5;border-radius:.4em;break-inside:avoid}
+.export-document .export-callout{border-left:.22em solid #496b9e}
+.export-document .export-callout[data-callout=tip]{border-left-color:#278048}
+.export-document .export-callout[data-callout=important]{border-left-color:#704caf}
+.export-document .export-callout[data-callout=warning]{border-left-color:#8a5a13}
+.export-document .export-callout[data-callout=caution]{border-left-color:#b63e41}
+.export-document summary{font-weight:650}
+.export-document .export-math-block{margin:.65em 0;text-align:center}
+.export-document kbd{padding:.1em .3em;border:1px solid #bcc7d4;border-radius:.2em;font: .9em ui-monospace,monospace}
 .export-document [data-type=taskItem]{list-style:none}
 .export-document .export-task-mark{margin-inline:.1em .55em}
 .export-document .hljs-keyword,.export-document .hljs-selector-tag,.export-document .hljs-literal{color:#8d2369}
@@ -109,9 +185,21 @@ export const exportDocumentCss = `
 `;
 
 /** Inert, sanitized markup to use in either the standalone file or the print surface. */
-export async function buildPrintBody(markdown: string, resolveImage?: ResolveExportImage): Promise<string> {
+export async function buildPrintBody(markdown: string, resolveImage?: ResolveExportImage, standalone = false): Promise<string> {
   const root = fragment(markdown);
   highlightCode(root.content);
+  const formulas = root.content.querySelectorAll<HTMLElement>('[data-export-tex]');
+  if (formulas.length) {
+    const { renderMathToHtml } = await import('./mathRenderer');
+    for (const [index, node] of [...formulas].entries()) {
+      const tex = node.dataset.exportTex ?? '';
+      node.removeAttribute('data-export-tex');
+      node.removeAttribute('data-tex');
+      if (index >= 256) continue;
+      const result = await renderMathToHtml(tex, node.classList.contains('export-math-block'), standalone ? 'mathml' : 'html');
+      if (result.html && !result.error) node.innerHTML = result.html;
+    }
+  }
   const resolved = new Map<string, string | undefined>();
   let remainingChars = 80 * 1024 * 1024;
   for (const image of root.content.querySelectorAll('img')) {
@@ -149,7 +237,7 @@ export async function buildPrintBody(markdown: string, resolveImage?: ResolveExp
 
 export async function markdownToStandaloneHtml(markdown: string, title: string, resolveImage?: ResolveExportImage): Promise<string> {
   const safeTitle = title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-  const body = await buildPrintBody(markdown, resolveImage);
+  const body = await buildPrintBody(markdown, resolveImage, true);
   return `<!doctype html>\n<html><head><meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">\n<title>${safeTitle}</title>\n<style>${exportDocumentCss}</style>\n</head><body>${body}</body></html>`;
 }
 
@@ -160,7 +248,7 @@ function imageSource(element: Element): string | undefined {
 
 const inlineMarks: ReadonlyMap<string, keyof Omit<ExportRun, 'text' | 'link' | 'src'>> = new Map([
   ['strong', 'bold'], ['em', 'italic'], ['u', 'underline'], ['s', 'strike'], ['del', 'strike'],
-  ['code', 'code'], ['sup', 'sup'], ['sub', 'sub'], ['mark', 'highlight'],
+  ['code', 'code'], ['kbd', 'code'], ['sup', 'sup'], ['sub', 'sub'], ['mark', 'highlight'],
 ]);
 
 function inlineRuns(nodes: Iterable<Node>): ExportRun[] {
@@ -239,7 +327,9 @@ export function markdownToExportDocument(markdown: string, title: string): Expor
         const runs = inlineRuns(node.childNodes);
         blocks.push(quoted ? { type: 'quote', runs } : { type: 'heading', level: Number(tag[1]), runs });
       } else switch (tag) {
-        case 'p': flush(); paragraph(inlineRuns(node.childNodes), quoted); break;
+        case 'p': case 'summary': flush(); paragraph(inlineRuns(node.childNodes), quoted); break;
+        case 'details': case 'div': case 'section':
+          flush(); walk(node.childNodes, quoted); break;
         case 'blockquote': flush(); walk(node.childNodes, true); break;
         case 'ul': case 'ol': flush(); list(element, 0, quoted); break;
         case 'pre': {

@@ -5,7 +5,8 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useEditorStore } from '../../stores/useEditorStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
-import { htmlToMarkdown } from '../../utils/markdownCodec';
+import { hasDocumentFrontmatter, htmlToMarkdown } from '../../utils/markdownCodec';
+import { readEmbedSource } from '../../utils/pasteSanitizer';
 import { extractHeadings } from '../../utils/markdown';
 
 export type MenuTarget = { editor: Editor } | { textarea: HTMLTextAreaElement };
@@ -101,6 +102,46 @@ export function buildTableOfContents(markdown: string): string {
   }).join('\n');
 }
 
+const starterYaml = 'title: ""\ntags: []';
+
+function insertFrontmatter(target: MenuTarget) {
+  const state = useEditorStore.getState();
+  if (state.editingLocked) return;
+  if ('editor' in target) {
+    const { editor } = target;
+    if (!editor.isEditable || editor.view.composing) return;
+    if (editor.state.doc.firstChild?.type.name === 'frontmatter') { state.showFeedback('文档开头已经有属性块。'); return; }
+    editor.chain().focus().insertContentAt(0, { type: 'frontmatter', attrs: { raw: starterYaml } }).run();
+    return;
+  }
+  const { textarea } = target;
+  if (textarea.readOnly || textarea.dataset.composing === 'true') return;
+  if (hasDocumentFrontmatter(textarea.value)) { state.showFeedback('文档开头已经有属性块。'); return; }
+  const at = Number(textarea.value.startsWith('\uFEFF'));
+  const text = `---\n${starterYaml}\n---\n\n`;
+  textarea.setSelectionRange(at, at);
+  if (document.execCommand?.('insertText', false, text)) state.setContent(textarea.value);
+  else replaceSource(textarea, text, at, at);
+}
+
+function insertMediaEmbed() {
+  const input = window.prompt('粘贴 HTTPS 地址，或 iframe / video / audio 嵌入代码。网页只显示引用卡片。', 'https://')?.trim();
+  if (!input || input === 'https://') return;
+  let markdown = input;
+  if (!input.startsWith('<')) {
+    try {
+      const url = new URL(input);
+      if (url.protocol !== 'https:' || url.username || url.password) throw new Error('unsupported');
+      const source = url.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+      const kind = /\.(?:mp4|webm|ogv)$/i.test(url.pathname) ? 'video' : /\.(?:mp3|ogg|wav|m4a|opus|aac|flac)$/i.test(url.pathname) ? 'audio' : 'iframe';
+      markdown = `<${kind} src="${source}"${kind === 'iframe' ? '' : ' controls'}></${kind}>`;
+    } catch { useEditorStore.getState().showFeedback('请输入有效的 HTTPS 地址。'); return; }
+  }
+  const state = useEditorStore.getState();
+  if (!readEmbedSource(markdown)) { state.showFeedback('这段嵌入代码没有可用的安全地址。'); return; }
+  state.insertMarkdown(markdown);
+}
+
 function buildEntries(target: MenuTarget, editLink: (editor: Editor) => void, pasteRich?: (editor: Editor) => Promise<void>): Entry[] {
   const editor = 'editor' in target ? target.editor : null;
   const source = 'textarea' in target ? target.textarea : null;
@@ -157,6 +198,12 @@ function buildEntries(target: MenuTarget, editLink: (editor: Editor) => void, pa
         (field) => sourceWrap(field, '\n\n| 列一 | 列二 | 列三 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n\n', ''),
       ) },
       codeBlock, quote, taskList,
+      { label: '数学公式块 ($$)', run: () => { useEditorStore.getState().insertMarkdown('$$\nE = mc^2\n$$'); } },
+      { label: 'Mermaid 图表', run: () => { useEditorStore.getState().insertMarkdown('```mermaid\nflowchart LR\n  A[开始] --> B[完成]\n```'); } },
+      { label: '提示框 (Callout)', run: () => { useEditorStore.getState().insertMarkdown('> [!NOTE]\n> 在这里写备注。'); } },
+      { label: '折叠详情', run: () => { useEditorStore.getState().insertMarkdown('<details open>\n<summary>详情</summary>\n\n在这里写内容。\n\n</details>'); } },
+      { label: '文档属性 (Frontmatter)', run: () => insertFrontmatter(target) },
+      { label: '网页 / 媒体嵌入', run: insertMediaEmbed },
       { label: '当前日期', run: command(
         (e) => { if (e.isEditable && !e.view.composing) e.chain().focus().insertContent(formatLocalDate()).run(); },
         (field) => {

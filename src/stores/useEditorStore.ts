@@ -4,7 +4,7 @@ import type { FileNode } from '../types/document';
 import type { EditorMode } from '../types/settings';
 import { formatForSave } from '../utils/markdown';
 import type { RichMetrics } from '../utils/docMetrics';
-import { extractDraftImageTokens, replaceImageDestinations, richTextSupported } from '../utils/markdownCodec';
+import { extractDraftImageTokens, hasNonInlineDraftImage, replaceImageDestinations, richTextSupported } from '../utils/markdownCodec';
 import { promoteCachedImagePreviews } from '../utils/imageCache';
 import { useSettingsStore } from './useSettingsStore';
 
@@ -221,7 +221,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const snapshot = get().flushRichContent();
       const { lineEnding, assetsFolderName } = useSettingsStore.getState().settings;
       const formatted = formatForSave(snapshot, prior.savedContent, lineEnding);
-      const draftTokens = isDesktop && snapshot.includes('inkloom-draft://') ? extractDraftImageTokens(snapshot) : [];
+      const draftTokens = isDesktop && /inkloom-draft:\/\//i.test(formatted) ? extractDraftImageTokens(formatted) : [];
+      if (draftTokens.length && hasNonInlineDraftImage(formatted)) {
+        set({ notice: '检测到 HTML 或引用式写法的草稿图片，请改为普通 Markdown 图片语法后再保存。' });
+        return;
+      }
       let savedContent = formatted;
       let promotedMap: Record<string, string> | null = null;
       const imageTools = as ? await import('../utils/documentExport') : null;

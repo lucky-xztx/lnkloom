@@ -1,7 +1,8 @@
 import { DOMSerializer, Fragment, type Node as PMNode, type Schema } from '@tiptap/pm/model';
 import { marked } from 'marked';
 import { countWords, extractHeadings, type Heading } from './markdown';
-import { htmlToMarkdown } from './markdownCodec';
+import { hasDocumentFrontmatter, htmlToMarkdown } from './markdownCodec';
+import { sanitizeStaticHtmlPreview } from './pasteSanitizer';
 
 export interface RichMetrics { wordCount: number; headings: Heading[] }
 interface BlockMetrics { words: number; heading: Heading | null }
@@ -29,6 +30,20 @@ function readBlock(node: PMNode): BlockMetrics {
 
 function simpleBlock(node: PMNode): BlockMetrics | undefined {
   const type = node.type.name;
+  if (type === 'frontmatter' || type === 'htmlComment' || type === 'htmlCommentInline') return { words: 0, heading: null };
+  if (type === 'mathBlock' || type === 'mathInline') return { words: countWords(String(node.attrs.tex ?? '')), heading: null };
+  if (type === 'embedBlock') return { words: countWords(String(node.attrs.title || node.attrs.src || '')), heading: null };
+  if (type === 'rawHtml') {
+    const root = document.createElement('template');
+    root.innerHTML = sanitizeStaticHtmlPreview(String(node.attrs.raw ?? ''));
+    return { words: countWords(root.content.textContent ?? ''), heading: null };
+  }
+  if (type === 'callout' || type === 'details' || type === 'footnoteDef') {
+    let words = type === 'callout' ? countWords(String(node.attrs.title ?? '')) : 0;
+    node.forEach((child) => { words += readBlock(child).words; });
+    return { words, heading: null };
+  }
+  if (type === 'detailsSummary') return { words: countWords(node.textContent), heading: null };
   if (type === 'codeBlock') {
     const language: unknown = node.attrs.language;
     if (language !== null && language !== undefined && typeof language !== 'string') return;
@@ -83,7 +98,9 @@ export function computeDocumentStats(markdown: string): DocumentStats {
     if (!/\s/u.test(point)) charsNoSpaces++;
   }
   let paragraphs = 0, headings = 0, codeBlocks = 0;
-  marked.walkTokens(marked.lexer(text), (token) => {
+  // Count source characters/lines including the metadata, but do not consider YAML a prose block.
+  const body = hasDocumentFrontmatter(text) ? text.replace(/^---[^\n]*\n[\s\S]*?^(?:---|\.\.\.)[ \t]*(?:\n|$)/m, '') : text;
+  marked.walkTokens(marked.lexer(body), (token) => {
     if (token.type === 'paragraph') paragraphs++;
     else if (token.type === 'heading') headings++;
     else if (token.type === 'code') codeBlocks++;
