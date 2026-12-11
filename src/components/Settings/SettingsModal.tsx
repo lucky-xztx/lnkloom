@@ -84,11 +84,13 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             <Card title="主题" description={isDesktop ? '本地 CSS 可放入应用配置目录的 themes 文件夹；重启后会出现在这里。' : '这里可预览内置主题。自定义主题目录只在桌面版可用。'}>
               <div className="theme-grid" aria-label="可用主题">{themes.map((theme) => {
                 const glass = theme.id.startsWith('apple-glass');
+                const liquid = theme.id.startsWith('miuix-liquid');
+                const material = liquid ? '液态' : glass ? '磨砂' : !theme.builtin ? '本地' : theme.mode === 'dark' ? '深色' : '浅色';
                 const preview = { '--preview-bg': theme.previewBg, '--preview-accent': theme.previewAccent, color: theme.previewFg } as CSSProperties;
-                return <button key={theme.id} type="button" className="theme-card" data-glass={glass} title={theme.description} aria-pressed={settings.theme === theme.id} onClick={() => void update({ theme: theme.id })}>
-                  <span className="theme-preview" data-glass={glass} style={preview} aria-hidden="true">
+                return <button key={theme.id} type="button" className="theme-card" data-glass={glass} data-liquid={liquid} title={theme.description} aria-pressed={settings.theme === theme.id} onClick={() => void update({ theme: theme.id })}>
+                  <span className="theme-preview" data-glass={glass} data-liquid={liquid} data-mode={theme.mode} style={preview} aria-hidden="true">
                     <span className="preview-sidebar"><i /><i /><i /></span><span className="preview-paper"><strong>Aa</strong><i /><i /></span>
-                    <span className="preview-badge">{!theme.builtin ? '本地' : theme.mode === 'dark' ? '深色' : '浅色'}</span>
+                    <span className="preview-badge">{material}</span>
                   </span>
                   <span className="theme-label">{theme.name} {settings.theme === theme.id && <Check size={15} aria-hidden="true" />}</span>
                 </button>;

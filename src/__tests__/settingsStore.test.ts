@@ -39,10 +39,21 @@ describe('设置状态', () => {
   it('使用内置预设和默认排版', () => {
     expect(useSettingsStore.getState().settings).toEqual(defaultSettings);
     expect(useSettingsStore.getState().themes.map((theme) => theme.id)).toEqual([
-      'apple-glass', 'apple-glass-dark', 'minimal-light', 'vellum-paper', 'matcha-mist', 'obsidian-night', 'slate-nord', 'rose-pine',
+      'miuix-liquid', 'miuix-liquid-dark', 'apple-glass', 'apple-glass-dark', 'minimal-light', 'vellum-paper',
+      'matcha-mist', 'obsidian-night', 'slate-nord', 'rose-pine',
     ]);
     expect(document.documentElement.dataset.theme).toBe('apple-glass');
     expect(document.documentElement.style.getPropertyValue('--ink-font-size')).toBe('17px');
+  });
+
+  it('切换两种 MIUIX 主题并记住最后选择', async () => {
+    const { update, load } = useSettingsStore.getState();
+    await update({ theme: 'miuix-liquid' });
+    expect(document.documentElement.dataset.theme).toBe('miuix-liquid');
+    await update({ theme: 'miuix-liquid-dark' });
+    expect(document.documentElement.dataset.theme).toBe('miuix-liquid-dark');
+    await load();
+    expect(useSettingsStore.getState().settings.theme).toBe('miuix-liquid-dark');
   });
 
   it('同步主题、排版及样式，并保留浏览器预览设置', async () => {

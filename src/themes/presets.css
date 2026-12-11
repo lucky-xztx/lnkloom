@@ -8,6 +8,7 @@
   --ink-border: #dce2ed;
   --ink-accent: #3b5bdb;
   --ink-accent-text: #fff;
+  --ink-accent-ink: var(--ink-accent);
   --ink-accent-soft: color-mix(in srgb, var(--ink-accent) 11%, transparent);
   --ink-code-bg: #edf1f8;
   --ink-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -24,6 +25,12 @@
   --ink-glass-bg: var(--ink-surface);
   --ink-glass-border: var(--ink-border);
   --ink-glass-highlight: transparent;
+  --ink-panel-radius: 13px;
+  --ink-modal-radius: 17px;
+  --ink-card-radius: 12px;
+  --ink-liquid-sheen: none;
+  --ink-liquid-rim: inset 0 1px 0 var(--ink-glass-highlight);
+  --ink-editor-bg: color-mix(in srgb, var(--ink-surface) 93%, var(--ink-bg));
   --ink-blur: none;
   --ink-shadow: 0 14px 42px #19284326, 0 2px 7px #19284312;
   --ink-mark-bg: #fce297;
@@ -75,6 +82,57 @@
   --ink-mark-fg: #26201a;
 }
 
+:root[data-theme='miuix-liquid'] {
+  --ink-bg: #e9f3ff;
+  --ink-surface: #f3f8ff;
+  --ink-sidebar-bg: #e5efff;
+  --ink-fg: #122036;
+  --ink-muted: #415973;
+  --ink-border: #b9cfe9;
+  --ink-accent: #3482ff;
+  --ink-accent-ink: #144e9b;
+  --ink-accent-text: #071b38;
+  --ink-code-bg: #e9f2fe;
+  --ink-canvas-bg: radial-gradient(ellipse at 4% 4%, #c2e2ff 0%, transparent 55%), radial-gradient(ellipse at 88% 8%, #d4dcff 0%, transparent 52%), radial-gradient(ellipse at 83% 98%, #c5f3f0 0%, transparent 54%), #eef5ff;
+  --ink-glass-bg: rgb(255 255 255 / .44);
+  --ink-editor-bg: rgb(255 255 255 / .72);
+  --ink-blur: blur(15px) saturate(215%) contrast(1.06) brightness(1.06);
+  --ink-glass-border: rgb(255 255 255 / .86);
+  --ink-liquid-sheen: linear-gradient(145deg, rgb(255 255 255 / .72) 0%, rgb(255 255 255 / .16) 36%, rgb(255 255 255 / .04) 66%, rgb(210 234 255 / .42) 100%);
+  --ink-liquid-rim: inset 0 1.5px 1px rgb(255 255 255 / .96), inset 1px 0 1px rgb(255 255 255 / .65), inset 0 -1.5px 2px rgb(52 130 255 / .18);
+  --ink-shadow: 0 14px 40px rgb(20 68 148 / .14), 0 3px 10px rgb(20 68 148 / .08);
+  --ink-panel-radius: 18px;
+  --ink-modal-radius: 24px;
+  --ink-card-radius: 16px;
+}
+
+:root[data-theme='miuix-liquid-dark'] {
+  color-scheme: dark;
+  --ink-bg: #0b1322;
+  --ink-surface: #152238;
+  --ink-sidebar-bg: #152844;
+  --ink-fg: #edf4ff;
+  --ink-muted: #afc3e0;
+  --ink-border: #405779;
+  --ink-accent: #5ca4ff;
+  --ink-accent-ink: #a5ceff;
+  --ink-accent-text: #071932;
+  --ink-code-bg: #1a2b44;
+  --ink-canvas-bg: radial-gradient(ellipse at 2% 2%, #1c4c96 0%, transparent 53%), radial-gradient(ellipse at 91% 100%, #114e66 0%, transparent 55%), radial-gradient(ellipse at 98% 8%, #2b245e 0%, transparent 56%), #0a1222;
+  --ink-glass-bg: rgb(18 28 46 / .46);
+  --ink-editor-bg: rgb(13 20 34 / .68);
+  --ink-blur: blur(16px) saturate(220%) contrast(1.08) brightness(1.08);
+  --ink-glass-border: rgb(190 224 255 / .26);
+  --ink-liquid-sheen: linear-gradient(145deg, rgb(255 255 255 / .22) 0%, rgb(124 196 255 / .08) 36%, rgb(255 255 255 / .01) 66%, rgb(92 164 255 / .18) 100%);
+  --ink-liquid-rim: inset 0 1.5px 1px rgb(255 255 255 / .40), inset 1px 0 1px rgb(174 218 255 / .22), inset 0 -1.5px 2px rgb(92 164 255 / .22);
+  --ink-shadow: 0 18px 48px rgb(2 8 22 / .62), 0 3px 10px rgb(2 8 22 / .42);
+  --ink-panel-radius: 18px;
+  --ink-modal-radius: 24px;
+  --ink-card-radius: 16px;
+  --ink-mark-bg: #dec081;
+  --ink-mark-fg: #1c1b1e;
+}
+
 :root[data-theme='vellum-paper'] {
   --ink-bg: #faf3e6; --ink-surface: #fff9ee; --ink-sidebar-bg: #f2e7d4;
   --ink-fg: #372a23; --ink-muted: #745e4d; --ink-border: #e7d7be;
@@ -111,7 +169,7 @@
   --ink-shadow: 0 18px 54px #160f1c94; --ink-mark-bg: #efc5aa;
 }
 
-:root:is([data-theme='apple-glass-dark'], [data-theme='obsidian-night'], [data-theme='slate-nord'], [data-theme='rose-pine']),
+:root:is([data-theme='apple-glass-dark'], [data-theme='miuix-liquid-dark'], [data-theme='obsidian-night'], [data-theme='slate-nord'], [data-theme='rose-pine']),
 :root[data-code-style='terminal'] .code-block:not([data-preview-style]), .code-block[data-preview-style='terminal'] {
   --ink-syntax-keyword: #d3a9f0;
   --ink-syntax-string: #a7db9d;
@@ -126,5 +184,12 @@
 @media (prefers-reduced-motion: reduce) { :root { --ink-duration: 0ms; } }
 
 @media (prefers-reduced-transparency: reduce) {
-  :root:root { --ink-blur: none; --ink-glass-bg: var(--ink-surface); --ink-canvas-bg: var(--ink-bg); }
+  :root:root {
+    --ink-blur: none;
+    --ink-glass-bg: var(--ink-surface);
+    --ink-editor-bg: var(--ink-surface);
+    --ink-canvas-bg: var(--ink-bg);
+    --ink-liquid-sheen: none;
+    --ink-liquid-rim: inset 0 1px 0 var(--ink-glass-highlight);
+  }
 }

@@ -14,16 +14,30 @@ type Result<T> = std::result::Result<T, AppError>;
 fn builtins() -> Vec<ThemeMeta> {
     [
         (
+            "miuix-liquid",
+            "MIUIX 液态玻璃",
+            "HyperOS 灵感，晶莹高光与圆润玻璃",
+            "light",
+            ["#e9f3ff", "#122036", "#3482ff"],
+        ),
+        (
+            "miuix-liquid-dark",
+            "MIUIX 暗夜液态",
+            "深海晶透玻璃与冰蓝亮边",
+            "dark",
+            ["#0b1322", "#edf4ff", "#5ca4ff"],
+        ),
+        (
             "apple-glass",
             "苹果毛玻璃",
-            "清透玻璃与克制的蓝色",
+            "浅色磨砂玻璃与克制蓝",
             "light",
             ["#f4f7fc", "#172033", "#0071e3"],
         ),
         (
             "apple-glass-dark",
             "暗夜毛玻璃",
-            "深空烟色与柔光描边",
+            "深空磨砂玻璃与柔光描边",
             "dark",
             ["#141920", "#edf3fe", "#5e9eff"],
         ),
@@ -171,7 +185,7 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn returns_eight_builtin_themes_with_no_custom_directory() {
+    fn returns_ten_builtin_themes_with_no_custom_directory() {
         let dir = tempdir().unwrap();
         let themes = list_themes(dir.path()).unwrap();
         assert_eq!(
@@ -180,6 +194,8 @@ mod tests {
                 .map(|theme| theme.id.as_str())
                 .collect::<Vec<_>>(),
             [
+                "miuix-liquid",
+                "miuix-liquid-dark",
                 "apple-glass",
                 "apple-glass-dark",
                 "minimal-light",

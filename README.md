@@ -8,12 +8,12 @@
 
 | 写作 | 代码 | 外观 |
 | --- | --- | --- |
-| 在富文本和源码之间切换，使用文件树、大纲和右键格式菜单 | 在代码块顶部选语言、复制纯文本；支持语法高亮与可选行号 | 8 套界面主题、字体预设、本地 CSS 和可调正文排版 |
+| 在富文本和源码之间切换，使用文件树、大纲和右键格式菜单 | 在代码块顶部选语言、复制纯文本；支持语法高亮与可选行号 | 10 套界面主题，含 MIUIX 风格的浅、深液态玻璃；支持系统字体、本地 CSS 和可调正文排版 |
 | 文件保存在本地，不需要账号 | macOS 窗口、极简现代、GitHub 文档、深色终端 4 种样式 | 设置按任务分组，有主题和代码块预览 |
 
 ## 快速开始
 
-当前为 **v0.3.0 开发版**。准备 Rust stable、Node.js 22.15+、pnpm 10 以及系统编译工具后，在项目目录运行：
+当前为 **v0.3.3 开发版**。准备 Rust stable、Node.js 22.15+、pnpm 10 以及系统编译工具后，在项目目录运行：
 
 ```sh
 pnpm install --frozen-lockfile
@@ -52,5 +52,6 @@ pnpm build
 
 - [Typora](https://typora.io/)：在正文中直接编辑 Markdown 的写作方式，以及就地使用的格式菜单。
 - [Ray-lea/Argus](https://github.com/Ray-lea/Argus)：清晰的桌面控件、就地操作提示与按任务组织的开源文档。
+- [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix)：HyperOS 风格的圆润几何与通透材质。Inkloom 用独立的 CSS 实现近似观感，不移植其渲染器。
 
 Inkloom 使用 [MIT 许可证](LICENSE)，与上述项目无隶属关系。这些项目作为设计参考，没有复制其源代码、标志或截图；其代码及素材遵循各自的许可。

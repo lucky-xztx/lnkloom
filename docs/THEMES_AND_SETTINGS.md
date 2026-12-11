@@ -4,8 +4,10 @@
 
 | ID | 名称 | 外观 |
 | --- | --- | --- |
-| `apple-glass` | 苹果毛玻璃（默认） | 清透浅色，蓝色强调 |
-| `apple-glass-dark` | 暗夜毛玻璃 | 烟色深空，柔光描边 |
+| `miuix-liquid` | MIUIX 液态玻璃 | 浅色透蓝，斜向高光与玻璃亮边 |
+| `miuix-liquid-dark` | MIUIX 暗夜液态 | 深海蓝紫底色与冰蓝亮边 |
+| `apple-glass` | 苹果毛玻璃（默认） | 浅色磨砂，蓝色强调 |
+| `apple-glass-dark` | 暗夜毛玻璃 | 深色磨砂，柔光描边 |
 | `minimal-light` | 极简纯白 | 干净中性色，靛蓝强调 |
 | `vellum-paper` | 羊皮暖纸 | 暖色纸张，棕红强调 |
 | `matcha-mist` | 清茶微雾 | 淡青雾色，竹墨绿强调 |
@@ -15,7 +17,9 @@
 
 主题仅改变外观，不修改文档。CSS 变量以 `--ink-` 开头：`bg`、`surface`、`sidebar-bg`、`fg`、`muted`、`border`、`accent`、`code-bg` 控制配色；`font-family`、`code-font`、`font-size`、`line-height`、`content-max-width` 控制排版；`mark-bg` 和 `mark-fg` 控制正文高亮。
 
-毛玻璃主题仅在窗口内模拟玻璃质感，不启用系统原生窗体材质；正文保持稳定底色。`canvas-bg`、`glass-bg`、`glass-border`、`glass-highlight` 和 `blur` 用于调整材质效果。系统请求降低透明度或 WebView 不支持背景模糊时，界面使用实色表面。旧配置显式选择过的主题继续生效；可在状态栏快速切换，或进「写作设置 → 主题与外观」。
+苹果毛玻璃保留较柔和的雾面。两套 MIUIX 主题参考 [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix) 的设计语言，在窗口内用较透明的面板、镜面渐变和多层内缘高光模拟液态玻璃观感；不复制其代码或素材，也不使用原生光学折射渲染器。正文保持较密实的底色，深色款使用独立的代码高亮配色。
+
+`canvas-bg`、`glass-bg`、`glass-border`、`glass-highlight`、`blur`、`liquid-sheen` 和 `liquid-rim` 用于调整显示材质。WebView 不支持背景滤镜，或系统向浏览器请求降低透明度时，面板会回退到实色。旧主题 ID 和默认主题不变。可在状态栏输入 `MIUIX`，或打开「写作设置 → 主题与外观」切换。
 
 在「字体与排版」选择正文字体，在「代码块 → 代码显示」选择代码字体。默认分别跟随系统界面字体和系统等宽字体；桌面版可输入中文、英文或部分字母搜索本机字体。字体只在打开相关设置时读取，不联网、不下载字体。浏览器预览只提供示例，不代表本机已安装列表。字体和底栏主题也支持在当前值上直接输入，按回车确认。
 
