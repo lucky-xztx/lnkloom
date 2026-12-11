@@ -81,9 +81,9 @@ describe('自绘窗口控制', () => {
   it('将内置主题的浅色和深色设置同步到窗口', async () => {
     await applySettings({ ...defaultSettings, theme: 'apple-glass-dark' });
     expect(shell.actions.setTheme).toHaveBeenLastCalledWith('dark');
-    await applySettings({ ...defaultSettings, theme: 'miuix-liquid' });
+    await applySettings({ ...defaultSettings, theme: 'liquid-glass' });
     expect(shell.actions.setTheme).toHaveBeenLastCalledWith('light');
-    await applySettings({ ...defaultSettings, theme: 'miuix-liquid-dark' });
+    await applySettings({ ...defaultSettings, theme: 'liquid-glass-dark' });
     expect(shell.actions.setTheme).toHaveBeenLastCalledWith('dark');
     await applySettings({ ...defaultSettings, theme: 'vellum-paper' });
     expect(shell.actions.setTheme).toHaveBeenLastCalledWith('light');

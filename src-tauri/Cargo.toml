@@ -1,6 +1,6 @@
 [package]
 name = "inkloom"
-version = "0.3.3"
+version = "0.4.0"
 edition = "2021"
 description = "A local-first Markdown editor"
 license = "MIT"
@@ -19,6 +19,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 fontdb = "0.24"
+base64 = "0.22"
 
 [dev-dependencies]
 tempfile = "3"

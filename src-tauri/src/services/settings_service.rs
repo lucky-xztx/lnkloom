@@ -110,6 +110,37 @@ mod tests {
     }
 
     #[test]
+    fn migrates_glass_ids_and_normalizes_motion_and_storage_settings() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join(SETTINGS_FILENAME);
+        for (old, new) in [
+            ("miuix-liquid", "liquid-glass"),
+            ("miuix-liquid-dark", "liquid-glass-dark"),
+        ] {
+            fs::write(
+                &path,
+                serde_json::json!({
+                    "theme": old, "frameRateLimit": "bad", "assetsFolderName": "CON.png"
+                })
+                .to_string(),
+            )
+            .unwrap();
+            let state = load_settings(dir.path()).unwrap();
+            assert_eq!(state.theme, new);
+            assert_eq!(state.frame_rate_limit, "auto");
+            assert_eq!(state.assets_folder_name, "assets");
+            assert!(state.temp_data_dir.is_empty());
+        }
+        fs::write(&path, serde_json::json!({
+            "frameRateLimit": "30", "assetsFolderName": "  图片 材料  ", "tempDataDir": "  ./example  "
+        }).to_string()).unwrap();
+        let state = load_settings(dir.path()).unwrap();
+        assert_eq!(state.frame_rate_limit, "30");
+        assert_eq!(state.assets_folder_name, "图片 材料");
+        assert_eq!(state.temp_data_dir, "./example");
+    }
+
+    #[test]
     fn corrupt_settings_are_reported_without_overwriting() {
         let dir = tempdir().unwrap();
         let path = dir.path().join(SETTINGS_FILENAME);

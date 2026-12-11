@@ -189,7 +189,7 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
       <span className="searchable-chevron" aria-hidden="true" onMouseDown={(event) => event.preventDefault()}
         onClick={(event) => { event.stopPropagation(); if (open) close(); else show(); }}><ChevronDown size={12} /></span>
     </div>
-    {open && createPortal(<div ref={popup} className="searchable-popover" data-dialog={Boolean(dialog)} data-above={position?.above}
+    {open && createPortal(<div ref={popup} className="searchable-popover" data-dialog={Boolean(dialog)} data-above={position?.above} data-positioned={Boolean(position)}
       style={position ? { left: position.left, top: position.top, width: position.width, maxHeight: position.maxHeight } : { opacity: 0 }}
       onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
       <div id={listId} ref={list} role="listbox" className="searchable-list" aria-label={ariaLabel}>

@@ -49,3 +49,29 @@ describe('富文本代码块', () => {
     expect(useEditorStore.getState().content).toBe(markdown);
   });
 });
+
+describe('编辑器剪贴板', () => {
+  it('粘贴 Office 式 HTML 时保留表格和加粗，不再插入附加快照', async () => {
+    const { container } = openMarkdown('');
+    const editable = await screen.findByRole('textbox', { name: 'Markdown 所见即所得编辑区' });
+    const file = new File(['bytes'], 'preview.png', { type: 'image/png' });
+    const html = '<h2>网页标题</h2><div><span style="font-weight:700">重点</span></div><table><tr><th>A</th></tr><tr><td>B</td></tr></table>';
+    fireEvent.paste(editable, { clipboardData: { files: [file], getData: (type: string) => type === 'text/html' ? html : '' } });
+    expect(container.querySelector('h2')?.textContent).toBe('网页标题');
+    expect(container.querySelector('strong')?.textContent).toBe('重点');
+    expect(container.querySelector('td')?.textContent).toBe('B');
+    expect(container.querySelector('.document-image')).toBeNull();
+    act(() => useEditorStore.getState().setMode('source'));
+    expect(useEditorStore.getState().content).toContain('| A |\n| --- |\n| B |');
+  });
+
+  it('粘贴内存中的图片文件后显示，切换源码保留图片引用', async () => {
+    const { container } = openMarkdown('');
+    const editable = await screen.findByRole('textbox', { name: 'Markdown 所见即所得编辑区' });
+    const file = new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'clip.png', { type: 'image/png' });
+    fireEvent.paste(editable, { clipboardData: { files: [file], getData: () => '' } });
+    await waitFor(() => expect(container.querySelector('.document-image img')?.getAttribute('src')).toMatch(/^data:image\/png;base64,/));
+    act(() => useEditorStore.getState().setMode('source'));
+    expect(useEditorStore.getState().content).toContain('![clip.png](data:image/png;base64,');
+  });
+});

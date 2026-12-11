@@ -1,8 +1,14 @@
 import { EditorContent, Extension, markInputRule, ReactNodeViewRenderer, useEditor, type Editor } from '@tiptap/react';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+import Image from '@tiptap/extension-image';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { common, createLowlight } from 'lowlight';
 import dockerfile from 'highlight.js/lib/languages/dockerfile';
 import { CodeBlockView } from './CodeBlockView';
+import { ImageView } from './ImageView';
+import { desktop, isDesktop } from '../../bridge/tauri';
+import { setCachedImagePreview } from '../../utils/imageCache';
+import { draftImageSrc, hasRichClipboardContent, maxImageBytes, rasterMime, sanitizePastedHtml } from '../../utils/pasteSanitizer';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import TaskList from '@tiptap/extension-task-list';
@@ -17,6 +23,7 @@ import { EditorContextMenu, type MenuPoint } from './EditorContextMenu';
 import { useEditorStore } from '../../stores/useEditorStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { htmlToMarkdown, markdownToHtml } from '../../utils/markdownCodec';
+import { smoothScrollElementTo } from '../../utils/motion';
 
 export function editLink(editor: Editor) {
   const current = editor.getAttributes('link').href as string | undefined;
@@ -60,11 +67,86 @@ const codeBlock = CodeBlockLowlight.extend({
   lowlight: { ...lowlight, highlightAuto: (code: string) => lowlight.highlight('plaintext', code) },
 });
 
+const inkloomImage = Image.extend({
+  addNodeView() { return ReactNodeViewRenderer(ImageView); },
+  addInputRules() { return []; }, // All display and clipboard paths go through the allowed image types.
+}).configure({ inline: true, allowBase64: true });
+
+function blobToDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('无法读取剪贴板图片。'));
+    reader.onerror = () => reject(new Error('无法读取剪贴板图片。'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function insertImageFiles(editor: Editor, files: readonly Blob[], dropAt?: number) {
+  const { documentId, path } = useEditorStore.getState();
+  const before = editor.state.doc;
+  const live = () => !editor.isDestroyed && useEditorStore.getState().documentId === documentId;
+  const folder = useSettingsStore.getState().settings.assetsFolderName;
+  const nodes: { type: string; attrs: { src: string; alt: string } }[] = [];
+  let notice: string | null = null;
+  for (const file of files) {
+    if (!live()) return;
+    if (file.size > maxImageBytes || !rasterMime.test(file.type)) {
+      notice = '仅可粘贴 20 MiB 以内的 PNG、JPEG、GIF、WebP 或 BMP 图片。';
+      continue;
+    }
+    try {
+      const data = await blobToDataUrl(file);
+      if (!live()) return;
+      const result = isDesktop ? await desktop.savePastedImage(useEditorStore.getState().path, data.slice(data.indexOf(',') + 1), folder)
+        : { markdownSrc: data, previewUrl: data };
+      if (!live()) return;
+      const scope = draftImageSrc.test(result.markdownSrc) ? null : useEditorStore.getState().path ?? path;
+      if (result.markdownSrc !== result.previewUrl) setCachedImagePreview(scope, result.markdownSrc, result.previewUrl);
+      nodes.push({ type: 'image', attrs: { src: result.markdownSrc, alt: file instanceof File ? file.name : '剪贴板图片' } });
+    } catch (error) { notice = error instanceof Error ? error.message : String(error); }
+  }
+  if (!live()) return;
+  if (nodes.length && !editor.view.composing) {
+    if (dropAt !== undefined && before === editor.state.doc) editor.commands.insertContentAt(Math.max(0, Math.min(dropAt, before.content.size)), nodes);
+    else editor.commands.insertContent(nodes);
+  } else if (nodes.length) notice = '请结束输入法组字后再粘贴图片。';
+  if (notice) useEditorStore.getState().showNotice(notice);
+}
+
+async function pasteRichClipboard(editor: Editor): Promise<void> {
+  const clipboard = navigator.clipboard;
+  const { doc, selection } = editor.state;
+  const unchanged = () => !editor.isDestroyed && editor.state.doc === doc && editor.state.selection.eq(selection);
+  if (!clipboard) throw new Error('请使用系统粘贴快捷键。');
+  if (typeof clipboard.read !== 'function') {
+    const text = await clipboard.readText();
+    if (text && unchanged()) editor.view.pasteText(text);
+    return;
+  }
+  const items = await clipboard.read();
+  const htmlItem = items.find((item) => item.types.includes('text/html'));
+  const html = htmlItem ? await (await htmlItem.getType('text/html')).text() : '';
+  if (!unchanged()) return;
+  if (hasRichClipboardContent(html)) { editor.view.pasteHTML(html); return; }
+  const images: Blob[] = [];
+  for (const item of items) {
+    const type = item.types.find((mime) => rasterMime.test(mime));
+    if (type) images.push(await item.getType(type));
+  }
+  if (!unchanged()) return;
+  if (images.length) { await insertImageFiles(editor, images); return; }
+  if (html && sanitizePastedHtml(html).trim()) { editor.view.pasteHTML(html); return; }
+  const textItem = items.find((item) => item.types.includes('text/plain'));
+  const text = textItem ? await (await textItem.getType('text/plain')).text() : '';
+  if (text && unchanged()) editor.view.pasteText(text);
+}
+
 const extensions = [
   // Do not append an empty paragraph when merely focusing a code-block toolbar.
   StarterKit.configure({ codeBlock: false, underline: false, trailingNode: false, link: { openOnClick: false, autolink: false, linkOnPaste: false } }),
   Placeholder.configure({ placeholder: '写下第一句话…' }),
-  TaskList, TaskItem.configure({ nested: true }), Typography, Underline, writingShortcuts, codeBlock,
+  TaskList, TaskItem.configure({ nested: true }), Typography, Underline, writingShortcuts, codeBlock, inkloomImage,
+  Table.configure({ resizable: false, renderWrapper: true }), TableRow, TableHeader, TableCell,
   Highlight.extend({
     addInputRules() { return [markInputRule({ find: /(?<![=\\])(==([^=\n]+)==)$/u, type: this.type })]; },
   }).configure({ multicolor: false }),
@@ -93,11 +175,12 @@ function positionFocus(editor: Editor) {
     block.classList.add('active-paragraph');
   }
   if (typewriterMode) {
-    const viewport = dom.closest('.editor-scroll')?.getBoundingClientRect();
+    const viewport = dom.closest<HTMLElement>('.editor-scroll');
     const target = block.getBoundingClientRect();
-    if (viewport && Math.abs((target.top + target.bottom - viewport.top - viewport.bottom) / 2) > 56) {
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      block.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
+    if (viewport) {
+      const frame = viewport.getBoundingClientRect();
+      const offset = (target.top + target.bottom - frame.top - frame.bottom) / 2;
+      if (Math.abs(offset) > 56) smoothScrollElementTo(viewport, viewport.scrollTop + offset);
     }
   }
 }
@@ -112,13 +195,34 @@ function RichEditor() {
   const [initial] = useState(() => markdownToHtml(useEditorStore.getState().content, true));
   const spellCheck = useSettingsStore((state) => state.settings.spellCheck);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const liveEditor = useRef<Editor | null>(null);
   const editor = useEditor({
     extensions,
     content: initial,
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
-    editorProps: { attributes: { 'aria-label': 'Markdown 所见即所得编辑区', role: 'textbox', 'aria-multiline': 'true', spellcheck: String(spellCheck) } },
-    onUpdate: ({ editor }) => {
+    editorProps: {
+      attributes: { 'aria-label': 'Markdown 所见即所得编辑区', role: 'textbox', 'aria-multiline': 'true', spellcheck: String(spellCheck) },
+      transformPastedHTML: sanitizePastedHtml,
+      handlePaste(view, event) {
+        const clipboard = event.clipboardData;
+        const files = Array.from(clipboard?.files ?? []);
+        if (!liveEditor.current || view.composing || !files.length || hasRichClipboardContent(clipboard?.getData('text/html') ?? '')) return false;
+        event.preventDefault();
+        void insertImageFiles(liveEditor.current, files);
+        return true;
+      },
+      handleDrop(view, event, _slice, moved) {
+        const files = Array.from(event.dataTransfer?.files ?? []);
+        if (!liveEditor.current || view.composing || moved || !files.length) return false;
+        event.preventDefault();
+        const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        void insertImageFiles(liveEditor.current, files, coords?.pos);
+        return true;
+      },
+    },
+    onUpdate: ({ editor, transaction }) => {
+      if (transaction.getMeta('inkloomInternalPromote')) return;
       useEditorStore.getState().markDirty();
       if (timer.current !== null) clearTimeout(timer.current);
       function synchronizeWhenIdle() {
@@ -133,8 +237,18 @@ function RichEditor() {
   });
   useLayoutEffect(() => {
     if (!editor) return;
-    useEditorStore.getState().registerRichSerializer(() => htmlToMarkdown(editor.getHTML(), true));
+    liveEditor.current = editor;
+    useEditorStore.getState().registerRichSerializer(() => htmlToMarkdown(editor.getHTML(), true), (mapping) => {
+      if (editor.isDestroyed) return;
+      const tr = editor.state.tr;
+      editor.state.doc.descendants((node, pos) => {
+        const src = node.type.name === 'image' ? mapping[node.attrs.src] : undefined;
+        if (src) tr.setNodeMarkup(pos, undefined, { ...node.attrs, src });
+      });
+      if (tr.docChanged) editor.view.dispatch(tr.setMeta('inkloomInternalPromote', true).setMeta('addToHistory', false));
+    });
     return () => {
+      liveEditor.current = null;
       if (timer.current !== null) clearTimeout(timer.current);
       useEditorStore.getState().registerRichSerializer(null);
     };
@@ -156,8 +270,8 @@ function RichEditor() {
     setMenu({ x: rect.left, y: rect.bottom });
   }
   return <>
-    <EditorContent editor={editor} className="rich-editor" onContextMenu={openMenu} onKeyDown={openKeyboardMenu} />
-    {editor && menu && <EditorContextMenu point={menu} target={{ editor }} onClose={closeMenu} onEditLink={editLink} />}
+    <EditorContent editor={editor} className="rich-editor ink-panel-in" onContextMenu={openMenu} onKeyDown={openKeyboardMenu} />
+    {editor && menu && <EditorContextMenu point={menu} target={{ editor }} onClose={closeMenu} onEditLink={editLink} onPasteRich={pasteRichClipboard} />}
   </>;
 }
 
@@ -186,7 +300,7 @@ function SourceEditor() {
   }
 
   return <>
-    <textarea ref={textarea} id="inkloom-source" className="source-editor" value={content} aria-label="Markdown 源码编辑区"
+    <textarea ref={textarea} id="inkloom-source" className="source-editor ink-panel-in" value={content} aria-label="Markdown 源码编辑区"
       placeholder="写下第一句话…" spellCheck={spellCheck} onChange={(event) => setContent(event.currentTarget.value)} onKeyDown={sourceKey}
       onContextMenu={(event) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }); }} />
     {textarea.current && menu && <EditorContextMenu point={menu} target={{ textarea: textarea.current }} onClose={closeMenu} onEditLink={editLink} />}

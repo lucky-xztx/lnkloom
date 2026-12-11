@@ -1,8 +1,8 @@
 import { Marked, Renderer, type TokenizerAndRendererExtension } from 'marked';
 import TurndownService from 'turndown';
+import { draftImageSrc, isRasterDataUrl, remoteImageSrc, safeFenceLanguage, safeLink } from './pasteSanitizer';
 
-const allowedElements = new Set('p br h1 h2 h3 h4 h5 h6 strong em s del a ul ol li blockquote pre code hr img input sup sub mark u'.split(' '));
-const safeFenceLanguage = /^[\w+.#:/-]+$/;
+const allowedElements = new Set('p br h1 h2 h3 h4 h5 h6 strong em s del a ul ol li blockquote pre code hr img input sup sub mark u table thead tbody tr th td'.split(' '));
 const safeInlineTag = /^<\/?(?:sup|sub|mark|u)>$/i;
 
 function inlineFormat(tag: 'sup' | 'sub' | 'mark', opener: RegExp, expression: RegExp): TokenizerAndRendererExtension {
@@ -41,6 +41,39 @@ markdownRules.addRule('taskMarker', {
   replacement: (_, node) => node.hasAttribute('checked') ? '[x] ' : '[ ] ',
 });
 
+markdownRules.addRule('images', {
+  filter: 'img',
+  replacement: (_, node) => {
+    const src = node.getAttribute('src') ?? '';
+    const alt = (node.getAttribute('alt') ?? '').replace(/[\r\n]/g, ' ').replace(/[\\[\]]/g, '\\$&');
+    const title = node.getAttribute('title')?.replace(/[\r\n]/g, ' ').replace(/[\\"]/g, '\\$&');
+    const dest = /[\s()<>]/.test(src) ? `<${src.replaceAll('<', '%3C').replaceAll('>', '%3E')}>` : src;
+    return src ? `![${alt}](${dest}${title ? ` "${title}"` : ''})` : alt;
+  },
+});
+const alignment = (cell: Element): string => cell.getAttribute('align') || (cell as HTMLElement).style.textAlign;
+markdownRules.addRule('gfm-table', {
+  filter: 'table',
+  replacement: (_, node) => {
+    const table = node as unknown as HTMLTableElement;
+    const rows = Array.from(table.rows);
+    const columns = Math.max(0, ...rows.map((row) => row.cells.length));
+    if (!columns) return '';
+    const asRow = (cells: string[]) => `| ${cells.join(' | ')} |`;
+    const cells = rows.map((row) => Array.from({ length: columns }, (_, i) => {
+      const cell = row.cells[i]?.cloneNode(true) as HTMLElement | undefined;
+      if (!cell) return '';
+      for (const br of cell.querySelectorAll('br')) br.replaceWith(' ');
+      return markdownRules.turndown(cell.innerHTML).replace(/[ \t]*[\r\n]+[ \t]*/g, ' ').replace(/(?<!\\)\|/g, '\\|').trim();
+    }));
+    const separators = Array.from({ length: columns }, (_, index) => {
+      const align = rows[0].cells[index] ? alignment(rows[0].cells[index]) : '';
+      return align === 'left' ? ':---' : align === 'right' ? '---:' : align === 'center' ? ':---:' : '---';
+    });
+    return `\n\n${[asRow(cells[0]), asRow(separators), ...cells.slice(1).map(asRow)].join('\n')}\n\n`;
+  },
+});
+
 function template(html: string): HTMLTemplateElement {
   const result = document.createElement('template');
   result.innerHTML = html;
@@ -49,16 +82,17 @@ function template(html: string): HTMLTemplateElement {
 
 function safeUrl(value: string, image: boolean): boolean {
   const trimmed = value.trim();
-  if (!trimmed || /[\u0000-\u0020\u007f\\]/.test(trimmed) || trimmed.startsWith('//')) return false;
-  if (!/^[a-z][a-z\d+.-]*:/i.test(trimmed)) return true;
-  return image ? /^https?:/i.test(trimmed) : /^(https?|mailto|tel):/i.test(trimmed);
+  if (!image) return safeLink(trimmed);
+  if (isRasterDataUrl(trimmed) || draftImageSrc.test(trimmed)) return true;
+  if (!trimmed || /[\u0000-\u001f\u007f\\]/.test(trimmed) || trimmed.startsWith('/')) return false;
+  return remoteImageSrc.test(trimmed) ? safeLink(trimmed) : !trimmed.includes(':');
 }
 
 export function richTextSupported(markdown: string): boolean {
   const tokens = markdownParser.lexer(markdown.replace(/^\uFEFF/, ''));
   let supported = !Object.keys(tokens.links).length;
   markdownParser.walkTokens(tokens, (token) => {
-    if (['table', 'image'].includes(token.type)) supported = false;
+    if (token.type === 'image' && !safeUrl(token.href, true)) supported = false;
     if (token.type === 'html' && (token.block || !safeInlineTag.test(token.raw))) supported = false;
     if (token.type === 'list') {
       const tasks = token.items.filter((item: { task?: boolean }) => item.task).length;
@@ -95,6 +129,7 @@ export function markdownToHtml(markdown: string, editorContent = false): string 
         (tag === 'img' && name === 'src' && safeUrl(value, true)) ||
         (tag === 'img' && name === 'alt') ||
         ((tag === 'a' || tag === 'img') && name === 'title') ||
+        ((tag === 'th' || tag === 'td') && name === 'align' && /^(left|center|right)$/.test(value)) ||
         (tag === 'ol' && name === 'start' && /^\d+$/.test(value)) ||
         (tag === 'code' && name === 'class' && value.startsWith('language-') && safeFenceLanguage.test(value.slice('language-'.length))) ||
         (tag === 'input' && (name === 'checked' || (name === 'type' && value === 'checkbox')));
@@ -111,6 +146,21 @@ export function markdownToHtml(markdown: string, editorContent = false): string 
     input.remove();
   }
   return root.innerHTML;
+}
+
+export function extractDraftImageTokens(markdown: string): string[] {
+  const tokens = new Set<string>();
+  markdownParser.walkTokens(markdownParser.lexer(markdown.replace(/^\uFEFF/, '')), (token) => {
+    if (token.type !== 'image') return;
+    const match = draftImageSrc.exec(token.href);
+    if (match) tokens.add(match[1]);
+  });
+  return [...tokens];
+}
+
+export function replaceImageDestinations(markdown: string, mapping: Record<string, string>): string {
+  return markdown.replace(/(\]\(<?)(inkloom-draft:\/\/[a-z\d._-]+)(?=[)>\s])/gi,
+    (_match, before: string, src: string) => before + (mapping[src] ?? src));
 }
 
 export function htmlToMarkdown(html: string, editorContent = false): string {

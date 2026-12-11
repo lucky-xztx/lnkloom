@@ -2,15 +2,25 @@ mod commands;
 mod models;
 mod services;
 
-use commands::{file_commands, font_commands, settings_commands, theme_commands};
+use commands::{asset_commands, file_commands, font_commands, settings_commands, theme_commands};
+use services::asset_service::AssetSessionState;
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(AssetSessionState::default())
         .invoke_handler(tauri::generate_handler![
+            file_commands::pick_open_document,
+            file_commands::pick_save_document,
+            file_commands::pick_workspace,
             file_commands::read_document,
             file_commands::save_document,
             file_commands::workspace_tree,
+            asset_commands::get_data_dir_info,
+            asset_commands::pick_temp_data_dir,
+            asset_commands::save_pasted_image,
+            asset_commands::read_local_image,
+            asset_commands::save_document_with_drafts,
             font_commands::get_system_fonts,
             settings_commands::get_settings,
             settings_commands::put_settings,

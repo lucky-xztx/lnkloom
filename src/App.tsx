@@ -33,6 +33,8 @@ function useAutoSave() {
 
 export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPresented, setSettingsPresented] = useState(false);
+  useEffect(() => { if (settingsOpen) setSettingsPresented(true); }, [settingsOpen]);
   const editor = useEditorStore(useShallow(({ path, dirty, busy, mode, notice, newDocument, openDocument, save, setMode, clearNotice }) =>
     ({ path, dirty, busy, mode, notice, newDocument, openDocument, save, setMode, clearNotice })));
   const { showSidebar, showStatusBar, error, update } = useSettingsStore(useShallow(({ settings, error, update }) =>
@@ -95,7 +97,7 @@ export default function App() {
       </div>
     </header>
     <main className="app-main">
-      {showSidebar && <Sidebar />}
+      <Sidebar open={showSidebar} />
       <div className="editor-pane">
         {(editor.notice || error) && <div role="status" className="notice"><span>{editor.notice ?? error}</span>
           {editor.notice ? <button className="icon-button" aria-label="关闭提示" onClick={editor.clearNotice}><X size={15} /></button>
@@ -104,6 +106,8 @@ export default function App() {
       </div>
     </main>
     {showStatusBar && <StatusBar onSettings={() => setSettingsOpen(true)} />}
-    {settingsOpen && <Suspense fallback={null}><SettingsModal onClose={() => setSettingsOpen(false)} /></Suspense>}
+    {(settingsOpen || settingsPresented) && <Suspense fallback={null}>
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onExited={() => setSettingsPresented(false)} />
+    </Suspense>}
   </div>;
 }

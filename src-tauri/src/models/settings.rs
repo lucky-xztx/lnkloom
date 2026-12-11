@@ -44,6 +44,8 @@ pub struct AppSettings {
     pub line_ending: LineEnding,
     pub image_insert_strategy: String,
     pub assets_folder_name: String,
+    pub frame_rate_limit: String,
+    pub temp_data_dir: String,
 }
 
 impl Default for AppSettings {
@@ -71,12 +73,57 @@ impl Default for AppSettings {
             line_ending: LineEnding::Preserve,
             image_insert_strategy: "relative".into(),
             assets_folder_name: "assets".into(),
+            frame_rate_limit: "auto".into(),
+            temp_data_dir: String::new(),
         }
     }
 }
 
+pub fn is_valid_assets_folder_name(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    let device = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || ["COM", "LPT"].iter().any(|prefix| {
+        stem.strip_prefix(prefix).is_some_and(|suffix| {
+            matches!(
+                suffix,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+    });
+    !name.is_empty()
+        && name.chars().count() <= 64
+        && !name.ends_with(['.', ' '])
+        && !device
+        && !name
+            .chars()
+            .any(|c| c.is_control() || "/\\:*?\"<>|".contains(c))
+}
+
 impl AppSettings {
     pub fn normalized(mut self) -> Self {
+        match self.theme.as_str() {
+            "miuix-liquid" => self.theme = "liquid-glass".into(),
+            "miuix-liquid-dark" => self.theme = "liquid-glass-dark".into(),
+            _ => {}
+        }
+        if !matches!(self.frame_rate_limit.as_str(), "auto" | "60" | "30" | "off") {
+            self.frame_rate_limit = "auto".into();
+        }
+        self.temp_data_dir = self.temp_data_dir.trim().into();
+        let name = self.assets_folder_name.trim();
+        self.assets_folder_name = if is_valid_assets_folder_name(name) {
+            name
+        } else {
+            "assets"
+        }
+        .into();
         if matches!(
             self.font_family.trim(),
             "" | LEGACY_PROSE_FONT | "system-ui, sans-serif"

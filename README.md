@@ -8,19 +8,23 @@
 
 | 写作 | 代码 | 外观 |
 | --- | --- | --- |
-| 在富文本和源码之间切换，使用文件树、大纲和右键格式菜单 | 在代码块顶部选语言、复制纯文本；支持语法高亮与可选行号 | 10 套界面主题，含 MIUIX 风格的浅、深液态玻璃；支持系统字体、本地 CSS 和可调正文排版 |
+| 在富文本和源码之间切换，直接粘贴截图和网页常见格式 | 在代码块顶部选语言、复制纯文本；支持语法高亮与可选行号 | 10 套界面主题，含液态玻璃、暗夜液态玻璃与独立磨砂主题 |
 | 文件保存在本地，不需要账号 | macOS 窗口、极简现代、GitHub 文档、深色终端 4 种样式 | 设置按任务分组，有主题和代码块预览 |
 
 ## 快速开始
 
-当前为 **v0.3.3 开发版**。准备 Rust stable、Node.js 22.15+、pnpm 10 以及系统编译工具后，在项目目录运行：
+当前为 **v0.4.0 开发版**。准备 Rust stable、Node.js 22.15+、pnpm 10 以及系统编译工具后，在项目目录运行：
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-Windows 需要 WebView2 和 MSVC，macOS 需要 Xcode Command Line Tools。详见[贡献指南](docs/CONTRIBUTING.md)。`pnpm dev` 只启动浏览器演示，不能访问本地文件或验证桌面窗口控件。尚未发布正式安装包，macOS 桌面实测仍待完成。
+Windows 需要 WebView2 和 MSVC，macOS 需要 Xcode Command Line Tools。详见[贡献指南](docs/CONTRIBUTING.md)。`pnpm dev` 只启动浏览器演示，不能访问桌面本地文件或验证窗口控件。macOS 桌面实测仍待完成。
+
+### Windows 安装包
+
+在 Windows 项目目录运行 `pnpm tauri build --bundles nsis`，安装程序输出到 `src-tauri/target/release/bundle/nsis/`。向导支持当前用户或所有用户安装，并可选择安装位置。受保护目录不可写时，临时数据自动回退到用户应用数据目录；也可在「写作设置 → 编辑器行为」更改位置。
 
 ### 常用操作
 
@@ -32,8 +36,12 @@ Windows 需要 WebView2 和 MSVC，macOS 需要 Xcode Command Line Tools。详�
 | 上标、下标、高亮等格式 | 选中文字 → 右键 → 格式 |
 | 选择高亮语言 | 代码块顶部 → 语言 |
 | 更换代码块样式 | 写作设置 → 代码块 |
+| 粘贴截图或网页格式 | 所见即所得中按 <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>V</kbd>，也可右键粘贴 |
+| 插入表格 | 右键 → 插入 → 表格（3×3） |
 
-源码中可直接写 ` ```python `、` ```rust ` 等围栏语言。富文本转换可能规范化空格或列表等写法；复杂围栏参数、表格和不支持的 HTML 请在源码模式编辑。
+网页粘贴保留标题、段落、列表、引用、加粗、链接、代码和普通 GFM 表格等可用 Markdown 表达的内容。网页 CSS 排版、合并单元格等不能原样保留。截图等粘贴为图片文件时，保存后使用文档相对路径；移动文档时请一并移动图片目录。HTTPS 引用图片在显示时会访问原站，不会自动下载到文档目录。
+
+源码中可直接写 ` ```python `、` ```rust ` 等围栏语言。富文本转换可能规范化空格、路径编码或列表写法；复杂围栏参数和不支持的 HTML 请在源码模式编辑。
 
 ## 开发
 
@@ -52,6 +60,5 @@ pnpm build
 
 - [Typora](https://typora.io/)：在正文中直接编辑 Markdown 的写作方式，以及就地使用的格式菜单。
 - [Ray-lea/Argus](https://github.com/Ray-lea/Argus)：清晰的桌面控件、就地操作提示与按任务组织的开源文档。
-- [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix)：HyperOS 风格的圆润几何与通透材质。Inkloom 用独立的 CSS 实现近似观感，不移植其渲染器。
 
 Inkloom 使用 [MIT 许可证](LICENSE)，与上述项目无隶属关系。这些项目作为设计参考，没有复制其源代码、标志或截图；其代码及素材遵循各自的许可。

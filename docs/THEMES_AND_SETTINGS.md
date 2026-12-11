@@ -4,8 +4,8 @@
 
 | ID | 名称 | 外观 |
 | --- | --- | --- |
-| `miuix-liquid` | MIUIX 液态玻璃 | 浅色透蓝，斜向高光与玻璃亮边 |
-| `miuix-liquid-dark` | MIUIX 暗夜液态 | 深海蓝紫底色与冰蓝亮边 |
+| `liquid-glass` | 液态玻璃 | 银白、淡冰蓝与镜面亮边 |
+| `liquid-glass-dark` | 暗夜液态玻璃 | 石墨底色、细银边与冷蓝强调 |
 | `apple-glass` | 苹果毛玻璃（默认） | 浅色磨砂，蓝色强调 |
 | `apple-glass-dark` | 暗夜毛玻璃 | 深色磨砂，柔光描边 |
 | `minimal-light` | 极简纯白 | 干净中性色，靛蓝强调 |
@@ -17,9 +17,9 @@
 
 主题仅改变外观，不修改文档。CSS 变量以 `--ink-` 开头：`bg`、`surface`、`sidebar-bg`、`fg`、`muted`、`border`、`accent`、`code-bg` 控制配色；`font-family`、`code-font`、`font-size`、`line-height`、`content-max-width` 控制排版；`mark-bg` 和 `mark-fg` 控制正文高亮。
 
-苹果毛玻璃保留较柔和的雾面。两套 MIUIX 主题参考 [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix) 的设计语言，在窗口内用较透明的面板、镜面渐变和多层内缘高光模拟液态玻璃观感；不复制其代码或素材，也不使用原生光学折射渲染器。正文保持较密实的底色，深色款使用独立的代码高亮配色。
+苹果毛玻璃保留较柔和的雾面。两套液态玻璃主题用半透明面板、定向镜面高光与细亮边表现通透感。这是 CSS 材质，不是 iOS 原生折射。正文保留更密实的底色，深色款有独立代码高亮配色。
 
-`canvas-bg`、`glass-bg`、`glass-border`、`glass-highlight`、`blur`、`liquid-sheen` 和 `liquid-rim` 用于调整显示材质。WebView 不支持背景滤镜，或系统向浏览器请求降低透明度时，面板会回退到实色。旧主题 ID 和默认主题不变。可在状态栏输入 `MIUIX`，或打开「写作设置 → 主题与外观」切换。
+`canvas-bg`、`glass-bg`、`glass-border`、`glass-highlight`、`blur`、`liquid-sheen` 和 `liquid-rim` 用于调整显示材质。WebView 不支持背景滤镜，或系统向浏览器请求降低透明度时，面板会回退到实色。旧 ID `miuix-liquid` 和 `miuix-liquid-dark` 自动迁移，默认的苹果毛玻璃不变。可在状态栏输入「液态」，或打开「写作设置 → 主题与外观」切换。
 
 在「字体与排版」选择正文字体，在「代码块 → 代码显示」选择代码字体。默认分别跟随系统界面字体和系统等宽字体；桌面版可输入中文、英文或部分字母搜索本机字体。字体只在打开相关设置时读取，不联网、不下载字体。浏览器预览只提供示例，不代表本机已安装列表。字体和底栏主题也支持在当前值上直接输入，按回车确认。
 
@@ -43,6 +43,16 @@
 
 在「写作设置 → 代码块」选择样式：`macos`（macOS 窗口，默认）、`minimal`（极简现代）、`github`（GitHub 文档）或 `terminal`（深色终端）。行号与代码字体可以单独设置。样式和行号只影响显示，不写进 Markdown。
 
+## 动效、帧率与刷新率
+
+「写作设置 → 主题与外观」的动效默认「自动」：WebView 可以按自己的刷新节奏运行，应用不设置额外上限。60/30 档对内置 CSS 过渡做离散步进，并限制应用平滑滚动的更新频率；不会更改系统、显示器、滚动条或打字的刷新率。设置显示的 Hz 是打开页面时短暂采样观察到的窗口帧回调速率，不保证其他窗口或显示器表现相同。选择关闭或系统启用减少动态效果时，跳过内置动效。
+
+## 临时数据与图片
+
+在「写作设置 → 编辑器行为」可查看生效目录、选择自定义位置或恢复默认。Windows 发布版优先使用可写的 `<安装目录>/data`，不可用就回退到 Tauri 的用户应用数据目录下的 `data`；开发版和 macOS 默认使用用户目录，不写入 `.app`。自定义路径不可用时会显示回退原因。写入探测不修改权限，也不请求提权。`settings.json` 和本地主题仍位于应用配置目录。
+
+未命名文档的截图暂存在临时目录的 `draft-assets` 中，不会因为修改临时路径就丢失当前会话的草稿图片。保存后图片以相对地址引用 Markdown 同目录下的图片子目录（默认 `assets`）；移动文档时一并移动该子目录。更改子目录名只影响之后写入的图片。临时文件可能保留以便本次会话撤销，不等同于文档自动恢复。
+
 ## `settings.json`
 
 | 分类 | 字段与默认值 |
@@ -52,6 +62,7 @@
 | 写作 | `defaultMode: "rich"`（或 `source`）、`autoSave: false`、`autoSaveDelayMs: 800`、`spellCheck: false`、`typewriterMode: false`、`focusMode: false`、`tabSize: 2`、`lineEnding: "preserve"`（或 `lf`/`crlf`） |
 | 字体 | `fontFamily: "system"`、`codeFontFamily: "system"`，也可储存系统字体名称 |
 | 代码块 | `codeBlockStyle: "macos"`、`codeBlockLineNumbers: true` |
-| 图片（预留，M4 接入） | `imageInsertStrategy: "relative"`、`assetsFolderName: "assets"` |
+| 动效 | `frameRateLimit: "auto"`（或 `60`、`30`、`off`） |
+| 数据与图片 | `tempDataDir: ""`（自动）、`imageInsertStrategy: "relative"`、`assetsFolderName: "assets"` |
 
 旧版本的默认字体栈会迁移为 `system`，已有自定义设置保留。配置首次使用默认值；读取旧配置时对缺失字段补默认值，不要求用户手动添加新字段。无效 JSON 不会自动覆盖，可以在设置中主动恢复默认值。当前仅保证已知字段，下游版本新增属性不会由旧版本保留。自动保存默认关闭；启用后只保存已有路径的文档，首次保存仍由用户选择位置。

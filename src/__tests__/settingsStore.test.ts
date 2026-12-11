@@ -39,21 +39,30 @@ describe('设置状态', () => {
   it('使用内置预设和默认排版', () => {
     expect(useSettingsStore.getState().settings).toEqual(defaultSettings);
     expect(useSettingsStore.getState().themes.map((theme) => theme.id)).toEqual([
-      'miuix-liquid', 'miuix-liquid-dark', 'apple-glass', 'apple-glass-dark', 'minimal-light', 'vellum-paper',
+      'liquid-glass', 'liquid-glass-dark', 'apple-glass', 'apple-glass-dark', 'minimal-light', 'vellum-paper',
       'matcha-mist', 'obsidian-night', 'slate-nord', 'rose-pine',
     ]);
     expect(document.documentElement.dataset.theme).toBe('apple-glass');
     expect(document.documentElement.style.getPropertyValue('--ink-font-size')).toBe('17px');
   });
 
-  it('切换两种 MIUIX 主题并记住最后选择', async () => {
+  it('切换两种液态玻璃主题并记住最后选择', async () => {
     const { update, load } = useSettingsStore.getState();
-    await update({ theme: 'miuix-liquid' });
-    expect(document.documentElement.dataset.theme).toBe('miuix-liquid');
-    await update({ theme: 'miuix-liquid-dark' });
-    expect(document.documentElement.dataset.theme).toBe('miuix-liquid-dark');
+    await update({ theme: 'liquid-glass' });
+    expect(document.documentElement.dataset.theme).toBe('liquid-glass');
+    await update({ theme: 'liquid-glass-dark' });
+    expect(document.documentElement.dataset.theme).toBe('liquid-glass-dark');
     await load();
-    expect(useSettingsStore.getState().settings.theme).toBe('miuix-liquid-dark');
+    expect(useSettingsStore.getState().settings.theme).toBe('liquid-glass-dark');
+  });
+
+  it('迁移旧主题与动效设置；不覆盖原来的默认磨砂主题', async () => {
+    localStorage.setItem('inkloom.preview.settings', JSON.stringify({ theme: 'miuix-liquid-dark', frameRateLimit: 'unsupported', assetsFolderName: '../outside' }));
+    await useSettingsStore.getState().load();
+    expect(useSettingsStore.getState().settings).toMatchObject({ theme: 'liquid-glass-dark', frameRateLimit: 'auto', assetsFolderName: 'assets' });
+    await useSettingsStore.getState().update({ frameRateLimit: '30' });
+    expect(document.documentElement.dataset.motion).toBe('30');
+    expect(localStorage.getItem('inkloom.startup.motion')).toBe('30');
   });
 
   it('同步主题、排版及样式，并保留浏览器预览设置', async () => {

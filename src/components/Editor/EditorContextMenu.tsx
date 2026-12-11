@@ -86,7 +86,7 @@ async function clipboard(target: MenuTarget, kind: 'copy' | 'cut' | 'markdown' |
   if (kind === 'cut' && unchanged()) replaceSource(textarea, '', from, to);
 }
 
-function buildEntries(target: MenuTarget, editLink: (editor: Editor) => void): Entry[] {
+function buildEntries(target: MenuTarget, editLink: (editor: Editor) => void, pasteRich?: (editor: Editor) => Promise<void>): Entry[] {
   const editor = 'editor' in target ? target.editor : null;
   const source = 'textarea' in target ? target.textarea : null;
   const command = (rich: (editor: Editor) => void, plain: (source: HTMLTextAreaElement) => void): (() => void) =>
@@ -110,7 +110,8 @@ function buildEntries(target: MenuTarget, editLink: (editor: Editor) => void): E
     { label: '剪切', shortcut: `${modifier}X`, disabled: !hasSelection, run: () => clipboard(target, 'cut') },
     { label: '复制', shortcut: `${modifier}C`, disabled: !hasSelection, run: () => clipboard(target, 'copy') },
     { label: '复制为 Markdown', run: () => clipboard(target, 'markdown') },
-    { label: '粘贴纯文本', shortcut: `${modifier}V`, run: () => clipboard(target, 'paste') },
+    { label: '粘贴', shortcut: `${modifier}V`, run: () => editor && pasteRich ? pasteRich(editor) : clipboard(target, 'paste') },
+    ...(editor ? [{ label: '粘贴为纯文本', shortcut: `${modifier}⇧V`, run: () => clipboard(target, 'paste') }] : []),
     { label: '全选', shortcut: `${modifier}A`, run: command((e) => { e.chain().focus().selectAll().run(); }, (field) => field.select()) },
     null,
     { label: '格式', items: [
@@ -136,6 +137,10 @@ function buildEntries(target: MenuTarget, editLink: (editor: Editor) => void): E
     ]},
     { label: '插入', items: [
       { label: '水平分割线', run: command((e) => { e.chain().focus().setHorizontalRule().run(); }, (field) => sourceWrap(field, '\n\n---\n\n', '')) },
+      { label: '表格（3×3）', run: command(
+        (e) => { e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); },
+        (field) => sourceWrap(field, '\n\n| 列一 | 列二 | 列三 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n\n', ''),
+      ) },
       codeBlock, quote, taskList,
     ]},
     null,
@@ -150,12 +155,14 @@ function focusTarget(target: MenuTarget) {
   else if (target.textarea.isConnected) target.textarea.focus({ preventScroll: true });
 }
 
-export function EditorContextMenu({ target, point, onClose, onEditLink }: { target: MenuTarget; point: MenuPoint; onClose: () => void; onEditLink: (editor: Editor) => void }) {
+export function EditorContextMenu({ target, point, onClose, onEditLink, onPasteRich }: {
+  target: MenuTarget; point: MenuPoint; onClose: () => void; onEditLink: (editor: Editor) => void; onPasteRich?: (editor: Editor) => Promise<void>;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const submenu = useRef<HTMLDivElement>(null);
   const anchor = useRef<HTMLButtonElement | null>(null);
   const [group, setGroup] = useState<Group | null>(null);
-  const entries = buildEntries(target, onEditLink);
+  const entries = buildEntries(target, onEditLink, onPasteRich);
 
   useLayoutEffect(() => {
     const menu = root.current;

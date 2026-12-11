@@ -14,18 +14,18 @@ type Result<T> = std::result::Result<T, AppError>;
 fn builtins() -> Vec<ThemeMeta> {
     [
         (
-            "miuix-liquid",
-            "MIUIX 液态玻璃",
-            "HyperOS 灵感，晶莹高光与圆润玻璃",
+            "liquid-glass",
+            "液态玻璃",
+            "通透银白高光与清透镜面玻璃",
             "light",
-            ["#e9f3ff", "#122036", "#3482ff"],
+            ["#d9e6fa", "#0f172a", "#007aff"],
         ),
         (
-            "miuix-liquid-dark",
-            "MIUIX 暗夜液态",
-            "深海晶透玻璃与冰蓝亮边",
+            "liquid-glass-dark",
+            "暗夜液态玻璃",
+            "深邃石墨玻璃与纤细银边",
             "dark",
-            ["#0b1322", "#edf4ff", "#5ca4ff"],
+            ["#090b10", "#f3f6fc", "#4da3ff"],
         ),
         (
             "apple-glass",
@@ -194,8 +194,8 @@ mod tests {
                 .map(|theme| theme.id.as_str())
                 .collect::<Vec<_>>(),
             [
-                "miuix-liquid",
-                "miuix-liquid-dark",
+                "liquid-glass",
+                "liquid-glass-dark",
                 "apple-glass",
                 "apple-glass-dark",
                 "minimal-light",

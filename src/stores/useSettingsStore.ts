@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { desktop, isDesktop, windowActions } from '../bridge/tauri';
-import { defaultSettings, normalizeFontChoice, resolveCodeFont, resolveProseFont, type AppSettings, type SystemFont } from '../types/settings';
+import { defaultSettings, isValidAssetsFolderName, normalizeFontChoice, normalizeFrameRateLimit, normalizeThemeId, resolveCodeFont, resolveProseFont, type AppSettings, type SystemFont } from '../types/settings';
+import { applyMotionSettings } from '../utils/motion';
 import { builtinThemes, type ThemeMeta } from '../types/theme';
 
 interface SettingsState {
@@ -34,8 +35,10 @@ function styleElement(id: string, css: string): void {
 export async function applySettings(settings: AppSettings): Promise<void> {
   const revision = ++renderRevision;
   const root = document.documentElement;
-  if (root.dataset.theme !== settings.theme) root.dataset.theme = settings.theme;
-  try { localStorage.setItem('inkloom.startup.theme', settings.theme); } catch { /* startup hint is optional */ }
+  const theme = normalizeThemeId(settings.theme);
+  if (root.dataset.theme !== theme) root.dataset.theme = theme;
+  try { localStorage.setItem('inkloom.startup.theme', theme); } catch { /* startup hint is optional */ }
+  applyMotionSettings(normalizeFrameRateLimit(settings.frameRateLimit));
   root.style.setProperty('--ink-font-family', resolveProseFont(settings.fontFamily));
   root.style.setProperty('--ink-code-font', resolveCodeFont(settings.codeFontFamily));
   root.dataset.codeStyle = settings.codeBlockStyle;
@@ -56,7 +59,7 @@ export async function applySettings(settings: AppSettings): Promise<void> {
     if (revision === renderRevision) throw error;
   } finally {
     if (revision === renderRevision && isDesktop) {
-      const preset = useSettingsStore.getState().themes.find((theme) => theme.id === settings.theme && theme.builtin);
+      const preset = useSettingsStore.getState().themes.find((preset) => preset.id === theme && preset.builtin);
       // Custom CSS may declare its own scheme; its discovery metadata has no reliable mode.
       const scheme = preset?.mode ?? (getComputedStyle(root).colorScheme.split(/\s+/)[0] === 'dark' ? 'dark' : 'light');
       void windowActions.setTheme(scheme).catch(() => {});
@@ -93,7 +96,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     settingsLoadFailed = settings.status === 'rejected';
     if (settings.status === 'fulfilled') {
       const loaded = settings.value;
-      set({ settings: { ...loaded, fontFamily: normalizeFontChoice(loaded.fontFamily, false), codeFontFamily: normalizeFontChoice(loaded.codeFontFamily, true) } });
+      const folder = loaded.assetsFolderName.trim();
+      set({ settings: { ...loaded, theme: normalizeThemeId(loaded.theme), frameRateLimit: normalizeFrameRateLimit(loaded.frameRateLimit),
+        assetsFolderName: isValidAssetsFolderName(folder) ? folder : 'assets',
+        fontFamily: normalizeFontChoice(loaded.fontFamily, false), codeFontFamily: normalizeFontChoice(loaded.codeFontFamily, true) } });
     }
     if (themes.status === 'fulfilled') set({ themes: themes.value });
     const errors = results.flatMap((result) => result.status === 'rejected' ? [errorMessage(result.reason)] : []);

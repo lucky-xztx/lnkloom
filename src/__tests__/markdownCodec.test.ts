@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { htmlToMarkdown, markdownToHtml, richTextSupported } from '../utils/markdownCodec';
+import { extractDraftImageTokens, htmlToMarkdown, markdownToHtml, richTextSupported } from '../utils/markdownCodec';
 
 describe('Markdown 转换', () => {
   it('保留常用可视元素与对应 Markdown 语义', () => {
@@ -21,10 +21,29 @@ describe('Markdown 转换', () => {
 
   it('为不完整支持的语法保留源码模式', () => {
     expect(richTextSupported('# 普通标题\n\n- [x] 完成')).toBe(true);
-    expect(richTextSupported('| a | b |\n| --- | --- |\n| 1 | 2 |')).toBe(false);
+    expect(richTextSupported('| a | b |\n| --- | --- |\n| 1 | 2 |')).toBe(true);
     expect(richTextSupported('<!-- 注释 -->')).toBe(false);
     expect(richTextSupported('[引用][a]\n\n[a]: https://example.com')).toBe(false);
-    expect(richTextSupported('![本地图像](./assets/img.png)')).toBe(false);
+    expect(richTextSupported('![本地图像](./assets/img.png)')).toBe(true);
+    expect(richTextSupported('![不安全](data:image/svg+xml;base64,AAAA)')).toBe(false);
+  });
+
+  it('往返 GFM 表格、对齐、文字中的管道符与空表格', () => {
+    const md = '| 列一 | 列二 |\n| :--- | ---: |\n| a\\|b | **粗体** |';
+    const back = htmlToMarkdown(markdownToHtml(md));
+    expect(back).toBe(md);
+    expect(htmlToMarkdown('<table><tr><th></th><th></th></tr><tr><td></td><td></td></tr></table>')).toContain('| --- | --- |');
+  });
+
+  it('往返图片引用并仅识别真实的草稿图片 token', () => {
+    const token = 'inkloom-draft://paste-123-0.png';
+    expect(extractDraftImageTokens(`![图](${token})\n\n\`![示例](inkloom-draft://not-inline.png)\`\n\n${token}`)).toEqual(['paste-123-0.png']);
+    const html = markdownToHtml('![替代文字](<./my assets/(图).png> "说明")');
+    expect(html).toContain('title="说明"');
+    const serialized = htmlToMarkdown(html);
+    // Marked emits URI-encoded destinations. The decoded path and image attributes must survive.
+    expect(serialized).toBe('![替代文字](<./my%20assets/(%E5%9B%BE).png> "说明")');
+    expect(markdownToHtml(serialized)).toBe(html);
   });
 
   it('往返上标、下标、高亮与安全下划线，不改写删除线', () => {

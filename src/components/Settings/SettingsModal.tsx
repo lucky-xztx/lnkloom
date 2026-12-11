@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { effectiveFrameRateLimit, measureDisplayRefreshRate, prefersReducedMotion } from '../../utils/motion';
 import { Check, CodeXml, Palette, PenLine, SlidersHorizontal, Type, X } from 'lucide-react';
-import { isDesktop } from '../../bridge/tauri';
+import { desktop, isDesktop, type DataDirInfo } from '../../bridge/tauri';
 import { useSettingsStore } from '../../stores/useSettingsStore';
-import { resolveCodeFont, resolveProseFont, type CodeBlockStyle, type EditorMode, type LineEnding, type SystemFont } from '../../types/settings';
+import { isValidAssetsFolderName, resolveCodeFont, resolveProseFont, type CodeBlockStyle, type EditorMode, type FrameRateLimit, type LineEnding, type SystemFont } from '../../types/settings';
 import { SearchableSelect, type SelectOption } from '../ui/SearchableSelect';
 import { RangeSlider, SegmentedControl, ToggleSwitch } from '../ui/Controls';
 
@@ -42,6 +43,78 @@ function Card({ title, description, children }: { title: string; description?: s
   </section>;
 }
 
+const rates: { value: FrameRateLimit; label: string }[] = [
+  { value: 'auto', label: '自动' }, { value: '60', label: '60 FPS' }, { value: '30', label: '30 FPS' }, { value: 'off', label: '关闭' },
+];
+
+function MotionSettings() {
+  const frameRateLimit = useSettingsStore((state) => state.settings.frameRateLimit);
+  const update = useSettingsStore((state) => state.update);
+  const [hz, setHz] = useState<number | null>(null);
+  const [reduced, setReduced] = useState(prefersReducedMotion);
+  useEffect(() => {
+    const stop = new AbortController();
+    void measureDisplayRefreshRate(stop.signal).then((value) => { if (!stop.signal.aborted) setHz(value); });
+    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const change = () => setReduced(prefersReducedMotion());
+    query?.addEventListener('change', change);
+    return () => { stop.abort(); query?.removeEventListener('change', change); };
+  }, []);
+  return <Card title="动效与帧率" description="自动：跟随 WebView 的刷新节奏，不设应用上限。60/30 档仅限制界面过渡与应用平滑滚动。">
+    <SegmentedControl title="界面动效" description={reduced ? '系统已开启减少动态效果。' : hz ? `当前窗口实测约 ${hz} Hz，仅供参考。` : '窗口刷新率取决于系统、显示器和 WebView。'}
+      items={rates} value={frameRateLimit} onChange={(value) => void update({ frameRateLimit: value })} />
+  </Card>;
+}
+
+function StorageSettings() {
+  const { tempDataDir, assetsFolderName } = useSettingsStore((state) => state.settings);
+  const update = useSettingsStore((state) => state.update);
+  const [info, setInfo] = useState<DataDirInfo | null>(null);
+  const [folder, setFolder] = useState(assetsFolderName);
+  const [dirError, setDirError] = useState('');
+  const [folderError, setFolderError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setFolder(assetsFolderName); setFolderError(''); }, [assetsFolderName]);
+  useEffect(() => {
+    let active = true;
+    if (!busy) void desktop.getDataDirInfo().then((value) => { if (active) setInfo(value); })
+      .catch((error: unknown) => { if (active) { setInfo(null); setDirError(String(error)); } });
+    return () => { active = false; };
+  }, [busy, tempDataDir]);
+  async function choose(reset: boolean) {
+    setBusy(true);
+    setDirError('');
+    try {
+      const selected = reset ? '' : await desktop.pickDirectory();
+      if (selected !== null) await update({ tempDataDir: selected });
+    } catch (error) { setDirError(String(error)); }
+    finally { setBusy(false); }
+  }
+  function commitFolder() {
+    const name = folder.trim();
+    if (!isValidAssetsFolderName(name)) { setFolderError('请输入一个有效的子目录名，不要填写路径或设备名。'); return; }
+    setFolderError('');
+    setFolder(name);
+    if (assetsFolderName !== name) void update({ assetsFolderName: name });
+  }
+  const origin = info?.isCustom ? '自定义目录' : info?.activePath === info?.installDataPath ? '安装目录' : '用户应用数据目录';
+  return <Card title="临时数据与图片存储" description="未命名草稿图片暂存在这里；保存文档后，图片存到 Markdown 旁边。">
+    <div className="setting-row storage-row">
+      <span className="control-caption"><span>临时数据目录{info?.activePath ? ` · ${origin}` : ''}</span>
+        {info?.activePath && <small className="storage-path" title={info.activePath}>{info.activePath}</small>}
+        {(dirError || info?.fallbackReason) && <small role={dirError ? 'alert' : undefined}>{dirError || info?.fallbackReason}</small>}</span>
+      <span className="storage-actions"><button className="subtle-button" disabled={!isDesktop || busy} onClick={() => void choose(false)}>选择目录…</button>
+        <button className="subtle-button" disabled={!isDesktop || busy || !tempDataDir} onClick={() => void choose(true)}>恢复默认</button></span>
+    </div>
+    <label className="setting-row storage-row"><span className="control-caption"><span>文档图片子目录名</span>
+      <small>{folderError || '只影响以后写入的图片，不移动已有文件。'}</small></span>
+      <input className="assets-folder-input" aria-label="文档图片子目录名" aria-invalid={!!folderError} maxLength={128} value={folder}
+        onChange={(event) => { setFolder(event.currentTarget.value); setFolderError(''); }} onBlur={commitFolder}
+        onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.blur(); } }} />
+    </label>
+  </Card>;
+}
+
 function FontSetting({ title, description, value, options, onChange }: {
   title: string; description: string; value: string; options: SelectOption[]; onChange: (value: string) => void;
 }) {
@@ -52,7 +125,7 @@ function FontSetting({ title, description, value, options, onChange }: {
   </div>;
 }
 
-export function SettingsModal({ onClose }: { onClose: () => void }) {
+export function SettingsModal({ open, onClose, onExited }: { open: boolean; onClose: () => void; onExited: () => void }) {
   const { settings, themes, systemFonts, fontError, loadSystemFonts, update, reset, error } = useSettingsStore();
   const [category, setCategory] = useState<(typeof categories)[number]['id']>('appearance');
   const ref = useRef<HTMLDialogElement>(null);
@@ -63,12 +136,25 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
   const fontStatus = fontError ? '暂时无法读取本机字体，仍可跟随系统。'
     : systemFonts === null ? '正在读取字体…' : !isDesktop ? '浏览器预览仅提供示例字体。'
       : systemFonts.length === 0 ? '没有读取到本机字体，仍可跟随系统。' : null;
-  useEffect(() => { const dialog = ref.current; dialog?.showModal(); return () => dialog?.close(); }, []);
+  const exitRef = useRef(onExited);
+  useLayoutEffect(() => { exitRef.current = onExited; }, [onExited]);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    return () => dialog?.close();
+  }, []);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (open) { if (dialog && !dialog.open) dialog.showModal(); return; }
+    const finish = () => { dialog?.close(); exitRef.current(); };
+    if (!dialog?.open || effectiveFrameRateLimit(settings.frameRateLimit) === 'off') { finish(); return; }
+    const timer = window.setTimeout(finish, 190);
+    return () => window.clearTimeout(timer);
+  }, [open, settings.frameRateLimit]);
   useEffect(() => { if (category === 'layout' || category === 'code') void loadSystemFonts(); }, [category, loadSystemFonts]);
 
-  return <dialog ref={ref} className="settings-modal" aria-labelledby="settings-heading"
+  return <dialog ref={ref} className="settings-modal" data-closing={!open} aria-labelledby="settings-heading"
     onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <div className="settings-shell">
+    <div className="settings-shell" inert={!open}>
       <header className="settings-header">
         <div className="settings-brand"><SlidersHorizontal size={18} aria-hidden="true" /><h2 id="settings-heading">写作设置</h2></div>
         <button className="icon-button" aria-label="关闭设置" onClick={onClose}><X size={18} /></button>
@@ -78,13 +164,13 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
           {categories.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={category === id}
             onClick={() => { if (pane.current) pane.current.scrollTop = 0; setCategory(id); }}><Icon size={16} aria-hidden="true" /><span>{label}</span></button>)}
         </nav>
-        <section className="settings-content" ref={pane} aria-label={active.label}>
+        <section key={category} className="settings-content ink-panel-in" ref={pane} aria-label={active.label}>
           <div className="settings-section-title"><h3>{active.label}</h3><p>{active.intro}</p></div>
           {category === 'appearance' && <>
             <Card title="主题" description={isDesktop ? '本地 CSS 可放入应用配置目录的 themes 文件夹；重启后会出现在这里。' : '这里可预览内置主题。自定义主题目录只在桌面版可用。'}>
               <div className="theme-grid" aria-label="可用主题">{themes.map((theme) => {
                 const glass = theme.id.startsWith('apple-glass');
-                const liquid = theme.id.startsWith('miuix-liquid');
+                const liquid = theme.id.startsWith('liquid-glass');
                 const material = liquid ? '液态' : glass ? '磨砂' : !theme.builtin ? '本地' : theme.mode === 'dark' ? '深色' : '浅色';
                 const preview = { '--preview-bg': theme.previewBg, '--preview-accent': theme.previewAccent, color: theme.previewFg } as CSSProperties;
                 return <button key={theme.id} type="button" className="theme-card" data-glass={glass} data-liquid={liquid} title={theme.description} aria-pressed={settings.theme === theme.id} onClick={() => void update({ theme: theme.id })}>
@@ -101,6 +187,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               <RangeSlider title="侧边栏宽度" description="侧边栏展开时的默认宽度。" min={180} max={360} unit=" px" value={settings.sidebarWidth} onChange={(sidebarWidth) => void update({ sidebarWidth })} />
               <ToggleSwitch title="显示状态栏" description="在窗口底部显示字数和主题切换。" checked={settings.showStatusBar} onChange={(showStatusBar) => void update({ showStatusBar })} />
             </Card>
+            <MotionSettings />
           </>}
           {category === 'layout' && <Card title="正文排版">
             <FontSetting title="正文字体" description={fontStatus ?? '跟随系统，或从本机字体中选择。'} value={settings.fontFamily} options={proseFonts}
@@ -139,6 +226,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               <ToggleSwitch title="打字机模式" description="编辑长文时让输入位置靠近视口中央。" checked={settings.typewriterMode} onChange={(typewriterMode) => void update({ typewriterMode })} />
               <RangeSlider title="源码缩进宽度" description="影响源码模式的缩进和 Tab 显示。" min={2} max={8} unit=" 空格" value={settings.tabSize} onChange={(tabSize) => void update({ tabSize })} />
             </Card>
+            <StorageSettings />
           </>}
           {category === 'css' && <Card title="覆盖主题样式" description="修改会即时应用。不要粘贴来源不明的样式。">
             <textarea aria-label="自定义 CSS" spellCheck={false} className="css-input" placeholder=":root { --ink-accent: #3b5bdb; }" value={settings.customCss}

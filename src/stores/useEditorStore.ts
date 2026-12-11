@@ -1,9 +1,10 @@
 import { create } from 'zustand';
-import { desktop, welcome } from '../bridge/tauri';
+import { desktop, isDesktop, welcome } from '../bridge/tauri';
 import type { FileNode } from '../types/document';
 import type { EditorMode } from '../types/settings';
 import { formatForSave } from '../utils/markdown';
-import { richTextSupported } from '../utils/markdownCodec';
+import { extractDraftImageTokens, replaceImageDestinations, richTextSupported } from '../utils/markdownCodec';
+import { promoteCachedImagePreviews } from '../utils/imageCache';
 import { useSettingsStore } from './useSettingsStore';
 
 export const unsupportedNotice = '此文档含暂不支持的富文本语法，请在源码模式编辑。';
@@ -23,7 +24,7 @@ interface EditorState {
   notice: string | null;
   initialize: (settingsReady?: Promise<void>) => Promise<void>;
   setContent: (content: string) => void;
-  registerRichSerializer: (serialize: (() => string) | null) => void;
+  registerRichSerializer: (serialize: (() => string) | null, replaceSources?: (mapping: Record<string, string>) => void) => void;
   flushRichContent: () => string;
   markDirty: () => void;
   showNotice: (notice: string) => void;
@@ -48,6 +49,7 @@ const canReplace = (dirty: boolean) => !dirty || window.confirm('当前文档还
 
 let richContentGetter: (() => string) | null = null;
 let pendingRichContent = false;
+let replaceRichSources: ((mapping: Record<string, string>) => void) | undefined;
 
 export const useEditorStore = create<EditorState>((set, get) => ({
   path: null, content: welcome, savedContent: welcome, dirty: false, mode: 'rich', documentId: 0,
@@ -66,8 +68,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }
   },
   setContent(content) { set({ content, dirty: content !== get().savedContent }); },
-  registerRichSerializer(serialize) {
+  registerRichSerializer(serialize, replaceSources) {
     richContentGetter = serialize;
+    replaceRichSources = replaceSources;
     if (!serialize) pendingRichContent = false;
   },
   markDirty() {
@@ -137,13 +140,26 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const path = prior.path ?? await desktop.pickSavePath();
       if (!path) return;
       const snapshot = get().flushRichContent();
-      const savedContent = formatForSave(snapshot, prior.savedContent, useSettingsStore.getState().settings.lineEnding);
-      await desktop.saveDocument(path, savedContent);
-      if (!pendingRichContent && get().content === snapshot) {
-        set({ path, savedContent, content: savedContent, dirty: false, notice: null });
+      const { lineEnding, assetsFolderName } = useSettingsStore.getState().settings;
+      const formatted = formatForSave(snapshot, prior.savedContent, lineEnding);
+      const draftTokens = isDesktop && snapshot.includes('inkloom-draft://') ? extractDraftImageTokens(snapshot) : [];
+      let savedContent = formatted;
+      let promotedMap: Record<string, string> | null = null;
+      if (draftTokens.length) {
+        const result = await desktop.saveDocumentWithDrafts(path, formatted, draftTokens, assetsFolderName);
+        savedContent = result.savedContent;
+        promotedMap = result.promotedMap;
       } else {
-        set({ path, savedContent, dirty: pendingRichContent || get().content !== savedContent, notice: null });
+        await desktop.saveDocument(path, savedContent);
       }
+      const current = get();
+      const hasEdits = pendingRichContent || current.content !== snapshot;
+      if (promotedMap) {
+        promoteCachedImagePreviews(path, promotedMap);
+        if (current.mode === 'rich') replaceRichSources?.(promotedMap);
+      }
+      const content = !hasEdits ? savedContent : promotedMap ? replaceImageDestinations(current.content, promotedMap) : current.content;
+      set({ path, savedContent, content, dirty: hasEdits && (pendingRichContent || content !== savedContent), notice: null });
     } catch (error) {
       // Never clear the dirty flag or change paths on failure.
       set({ notice: message(error) });

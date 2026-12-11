@@ -4,6 +4,7 @@ import { BookOpenText, FilePlus2, FileText, Folder, FolderOpen, ListTree } from 
 import { useEditorStore } from '../../stores/useEditorStore';
 import type { FileNode } from '../../types/document';
 import { extractHeadings } from '../../utils/markdown';
+import { smoothScrollElementTo } from '../../utils/motion';
 
 function FileTree({ nodes, path }: { nodes: FileNode[]; path: string | null }) {
   return <ul className="file-tree">{nodes.map((node) => <li key={node.path}>
@@ -20,26 +21,33 @@ function jumpToHeading(line: number, index: number) {
     const offset = source.value.split('\n').slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0);
     source.focus();
     source.setSelectionRange(offset, offset);
-    source.scrollTop = Math.max(0, line - 2) * (parseFloat(getComputedStyle(source).lineHeight) || 24);
+    smoothScrollElementTo(source, Math.max(0, line - 2) * (parseFloat(getComputedStyle(source).lineHeight) || 24));
     return;
   }
-  document.querySelectorAll('.tiptap > :is(h1,h2,h3,h4,h5,h6)')[index]?.scrollIntoView({ block: 'center' });
+  const viewport = document.querySelector<HTMLElement>('.editor-scroll');
+  const heading = viewport?.querySelectorAll('.tiptap > :is(h1,h2,h3,h4,h5,h6)')[index];
+  if (viewport && heading) {
+    const rect = heading.getBoundingClientRect();
+    const frame = viewport.getBoundingClientRect();
+    smoothScrollElementTo(viewport, viewport.scrollTop + rect.top - frame.top - (viewport.clientHeight - rect.height) / 2);
+  }
 }
 
-export function Sidebar() {
+export function Sidebar({ open }: { open: boolean }) {
   const { sidebarTab, setSidebarTab, workspace, tree, path, openWorkspace, newDocument } = useEditorStore(useShallow(
     ({ sidebarTab, setSidebarTab, workspace, tree, path, openWorkspace, newDocument }) =>
       ({ sidebarTab, setSidebarTab, workspace, tree, path, openWorkspace, newDocument }),
   ));
-  const content = useEditorStore((state) => state.sidebarTab === 'outline' ? state.content : '');
+  const content = useEditorStore((state) => open && state.sidebarTab === 'outline' ? state.content : '');
   const headings = useMemo(() => sidebarTab === 'outline' ? extractHeadings(content) : [], [content, sidebarTab]);
   const workspaceName = workspace?.split(/[/\\]/).filter(Boolean).at(-1) ?? '未打开文件夹';
-  return <aside className="sidebar" aria-label="文档导航">
+  return <div className="sidebar-shell" data-open={open} inert={!open} aria-hidden={!open}>
+  <aside className="sidebar" aria-label="文档导航">
     <div className="sidebar-tabs" aria-label="导航类型">
       <button aria-pressed={sidebarTab === 'files'} onClick={() => setSidebarTab('files')}><Folder size={15} /> 文件</button>
       <button aria-pressed={sidebarTab === 'outline'} onClick={() => setSidebarTab('outline')}><ListTree size={15} /> 大纲</button>
     </div>
-    {sidebarTab === 'files' ? <>
+    {sidebarTab === 'files' ? <div key="files" className="sidebar-body ink-panel-in">
       <div className="sidebar-caption"><span title={workspace ?? undefined}>{workspaceName}</span>
         <button className="icon-button" title="打开文件夹" aria-label="打开文件夹" onClick={() => void openWorkspace()}><FolderOpen size={16} /></button>
         <button className="icon-button" title="新建文档" aria-label="新建文档" onClick={newDocument}><FilePlus2 size={16} /></button>
@@ -53,12 +61,13 @@ export function Sidebar() {
         <p><span>打开设置</span><kbd>Ctrl/⌘ + ,</kbd></p>
         <p><span>段落与格式</span><kbd>右键正文</kbd></p>
       </div>}
-    </> : <nav className="sidebar-scroll" aria-label="标题大纲">
+    </div> : <nav key="outline" className="sidebar-scroll ink-panel-in" aria-label="标题大纲">
       {headings.length === 0 ? <p className="sidebar-empty">添加标题后，大纲会显示在这里。</p>
         : <ul className="outline">{headings.map((heading, index) => <li key={`${heading.line}-${index}`}>
           <button data-heading-level={heading.level} style={{ paddingInlineStart: `${10 + (heading.level - 1) * 9}px` }} title={heading.text}
             onClick={() => jumpToHeading(heading.line, index)}><span>{heading.text}</span><small aria-hidden="true">H{heading.level}</small></button>
         </li>)}</ul>}
     </nav>}
-  </aside>;
+  </aside>
+  </div>;
 }

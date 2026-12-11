@@ -2,9 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { desktop } from '../bridge/tauri';
 import { useEditorStore } from '../stores/useEditorStore';
 
+const flags = vi.hoisted(() => ({ desktop: false }));
+vi.mock('../bridge/tauri', async (original) => ({
+  ...(await original<typeof import('../bridge/tauri')>()),
+  get isDesktop() { return flags.desktop; },
+}));
 const editor = useEditorStore.getState;
 
 beforeEach(() => {
+  flags.desktop = false;
   localStorage.clear();
   editor().registerRichSerializer(null);
   useEditorStore.setState({ mode: 'rich', content: '# 原文', savedContent: '# 原文', dirty: false, busy: false, path: '预览草稿.md', notice: null });
@@ -61,5 +67,40 @@ describe('富文本的延迟同步', () => {
     expect(editor().dirty).toBe(true);
     expect(editor().savedContent).toBe('第一次输入');
     expect(editor().flushRichContent()).toBe('保存期间又输入');
+  });
+});
+
+describe('首次保存的草稿图片', () => {
+  const reference = 'inkloom-draft://paste-123-0.png';
+  const draft = `![图](${reference})`;
+  const saved = '![图](./assets/copy.png)';
+  const promoted = { savedContent: saved, promotedMap: { [reference]: './assets/copy.png' } };
+
+  it('迁移失败不变更路径或草稿，再次保存成功后才更新引用', async () => {
+    flags.desktop = true;
+    useEditorStore.setState({ path: null, content: draft, savedContent: '', dirty: true });
+    const replace = vi.fn();
+    editor().registerRichSerializer(() => draft, replace);
+    vi.spyOn(desktop, 'pickSavePath').mockResolvedValue('note.md');
+    const onSave = vi.spyOn(desktop, 'saveDocumentWithDrafts').mockRejectedValueOnce(new Error('目录无法写入')).mockResolvedValueOnce(promoted);
+    await editor().save();
+    expect(editor()).toMatchObject({ path: null, content: draft, dirty: true, notice: '目录无法写入' });
+    expect(replace).not.toHaveBeenCalled();
+    await editor().save();
+    expect(onSave).toHaveBeenLastCalledWith('note.md', draft, ['paste-123-0.png'], 'assets');
+    expect(replace).toHaveBeenCalledOnce();
+    expect(editor()).toMatchObject({ path: 'note.md', content: saved, savedContent: saved, dirty: false });
+  });
+
+  it('迁移期间改写的源码仍然保留且引用同步', async () => {
+    flags.desktop = true;
+    useEditorStore.setState({ path: 'note.md', mode: 'source', content: draft, savedContent: '', dirty: true });
+    let complete!: (value: typeof promoted) => void;
+    vi.spyOn(desktop, 'saveDocumentWithDrafts').mockImplementation(() => new Promise((resolve) => { complete = resolve; }));
+    const save = editor().save();
+    editor().setContent(`新内容\n\n${draft}`);
+    complete(promoted);
+    await save;
+    expect(editor()).toMatchObject({ content: `新内容\n\n${saved}`, savedContent: saved, dirty: true });
   });
 });

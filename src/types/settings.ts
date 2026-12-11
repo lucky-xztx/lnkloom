@@ -1,5 +1,22 @@
 export type EditorMode = 'rich' | 'source';
 export type LineEnding = 'preserve' | 'lf' | 'crlf';
+export type FrameRateLimit = 'auto' | '60' | '30' | 'off';
+
+export function normalizeThemeId(id: string): string {
+  if (id === 'miuix-liquid') return 'liquid-glass';
+  if (id === 'miuix-liquid-dark') return 'liquid-glass-dark';
+  return id;
+}
+
+export function normalizeFrameRateLimit(raw: unknown): FrameRateLimit {
+  return raw === '60' || raw === '30' || raw === 'off' ? raw : 'auto';
+}
+
+export function isValidAssetsFolderName(name: string): boolean {
+  const stem = name.split('.')[0].trimEnd();
+  return !!name && [...name].length <= 64 && !/[. ]$/.test(name) && !/[\\/:*?"<>|\p{Cc}]/u.test(name)
+    && !/^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³])$/i.test(stem);
+}
 export type CodeBlockStyle = 'macos' | 'minimal' | 'github' | 'terminal';
 export interface SystemFont { name: string; monospace: boolean }
 
@@ -49,6 +66,8 @@ export interface AppSettings {
   lineEnding: LineEnding;
   imageInsertStrategy: string;
   assetsFolderName: string;
+  frameRateLimit: FrameRateLimit;
+  tempDataDir: string;
 }
 
 export const defaultSettings: AppSettings = {
@@ -59,5 +78,5 @@ export const defaultSettings: AppSettings = {
   fontSize: 17, lineHeight: 1.75, contentMaxWidth: 780, defaultMode: 'rich',
   autoSave: false, autoSaveDelayMs: 800, spellCheck: false, typewriterMode: false,
   focusMode: false, tabSize: 2, lineEnding: 'preserve',
-  imageInsertStrategy: 'relative', assetsFolderName: 'assets',
+  imageInsertStrategy: 'relative', assetsFolderName: 'assets', frameRateLimit: 'auto', tempDataDir: '',
 };
