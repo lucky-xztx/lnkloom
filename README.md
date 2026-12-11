@@ -13,7 +13,7 @@
 
 ## 快速开始
 
-当前为 **v0.4.2 开发版**。准备 Rust stable、Node.js 22.15+、pnpm 10 以及系统编译工具后，在项目目录运行：
+当前为 **v0.5.0 开发版**。准备 Rust stable、Node.js 22.15+、pnpm 10 以及系统编译工具后，在项目目录运行：
 
 ```sh
 pnpm install --frozen-lockfile
@@ -31,6 +31,11 @@ Windows 需要 WebView2 和 MSVC，macOS 需要 Xcode Command Line Tools。详�
 | 操作 | 快捷键或位置 |
 | --- | --- |
 | 保存 | <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>S</kbd> |
+| 另存为 Markdown | <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> |
+| 导出 HTML、Word、纯文本 | 顶栏 → 另存与导出 |
+| 打印 / 另存为 PDF | <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>P</kbd> |
+| 当前文档查找 / 替换 | <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>F</kbd> / <kbd>H</kbd> |
+| 工作区查找 / 替换 | <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> / <kbd>H</kbd> |
 | 切换所见即所得 / 源码 | <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>/</kbd> |
 | 打开设置 | <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>,</kbd> |
 | 上标、下标、高亮等格式 | 选中文字 → 右键 → 格式 |
@@ -42,6 +47,13 @@ Windows 需要 WebView2 和 MSVC，macOS 需要 Xcode Command Line Tools。详�
 网页粘贴保留标题、段落、列表、引用、加粗、链接、代码和普通 GFM 表格等可用 Markdown 表达的内容。网页 CSS 排版、合并单元格等不能原样保留。截图等粘贴为图片文件时，保存后使用文档相对路径；移动文档时请一并移动图片目录。HTTPS 引用图片在显示时会访问原站，不会自动下载到文档目录。
 
 源码中可直接写 ` ```python `、` ```rust ` 等围栏语言。富文本转换可能规范化空格、路径编码或列表写法；复杂围栏参数和不支持的 HTML 请在源码模式编辑。
+
+### 另存、导出与查找
+
+- **另存**成功后切换到新 Markdown 文件，原稿保持不变。另存到其他目录时，会复制支持的本地单行内联图片；引用式图片和普通链接不会重定位。
+- **导出**支持独立 HTML、Word `.docx` 和纯文本 `.txt`，不改变当前文件路径或保存状态。PDF 通过系统打印对话框里的「另存为 PDF」或 PDF 打印机生成。导出不会下载远程图片；无法嵌入的图片以替代文字显示，源 Markdown 不变。
+- **查找和替换**支持富文本、源码及所选工作区中的 Markdown 文件。支持区分大小写、全词匹配和正则（文档内为简易正则）。工作区替换须先预览再确认，跳过预览后变动的文件，不会覆盖当前未保存的修改。跨文件写入不能在编辑器里一次撤销。
+- 浏览器预览可导出 Markdown 副本、HTML 和 TXT；Word 导出、原生选择框和真实工作区操作需要桌面版。
 
 ## 开发
 

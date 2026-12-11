@@ -1,6 +1,8 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { DocumentPayload, FileNode } from '../types/document';
+import type { ExportDocument } from '../utils/documentExport';
+import type { SearchOptions } from '../utils/searchMatch';
 import { defaultSettings, type AppSettings, type SystemFont } from '../types/settings';
 import { builtinThemes, type ThemeMeta } from '../types/theme';
 
@@ -16,6 +18,14 @@ export interface DataDirInfo {
 }
 export interface SavedImageResult { markdownSrc: string; previewUrl: string }
 export interface SaveDocumentResult { savedContent: string; promotedMap: Record<string, string> }
+export interface WorkspaceMatch { start: number; end: number; line: number; column: number; preview: string }
+export interface WorkspaceSearchResult {
+  groups: { path: string; relativePath: string; matches: WorkspaceMatch[] }[];
+  totalMatches: number; matchedFiles: number; scannedFiles: number; skippedFiles: number; truncated: boolean; planToken: string | null;
+}
+export interface WorkspaceReplaceResult {
+  filesChanged: number; replacements: number; updatedPaths: string[]; skippedConflicts: string[]; errors: { path: string; message: string }[];
+}
 export const isDesktop = isTauri();
 export type BackdropMode = 'none' | 'liquid-light' | 'liquid-dark';
 
@@ -90,8 +100,8 @@ export const desktop = {
     if (isDesktop) return invoke('pick_workspace');
     throw new Error('打开本地文件夹请使用桌面版。');
   },
-  async pickSavePath(): Promise<string | null> {
-    return isDesktop ? invoke('pick_save_document') : previewPath;
+  async pickSavePath(defaultName?: string): Promise<string | null> {
+    return isDesktop ? invoke('pick_save_document', { defaultName }) : previewPath;
   },
   async readDocument(path: string): Promise<DocumentPayload> {
     if (isDesktop) return invoke('read_document', { path });
@@ -104,6 +114,28 @@ export const desktop = {
   async saveDocumentWithDrafts(path: string, content: string, draftTokens: string[], assetsFolderName: string): Promise<SaveDocumentResult> {
     if (!isDesktop) throw new Error('浏览器预览不访问桌面草稿目录。');
     return invoke('save_document_with_drafts', { path, content, draftTokens, assetsFolderName });
+  },
+  async saveDocumentWithAssets(path: string, sourceDocumentPath: string | null, content: string, draftTokens: string[], relativeImages: string[], assetsFolderName: string, imageSpans?: { start: number; end: number }[]): Promise<SaveDocumentResult> {
+    if (!isDesktop) throw new Error('跨目录复制文档图片需要桌面版。');
+    return invoke('save_document_with_assets', { path, sourceDocumentPath, content, draftTokens, relativeImages, assetsFolderName, imageSpans });
+  },
+  async exportHtml(html: string, defaultName: string): Promise<string | null> {
+    return isDesktop ? invoke('export_html_file', { html, defaultName }) : null;
+  },
+  async exportText(text: string, defaultName: string): Promise<string | null> {
+    return isDesktop ? invoke('export_text_file', { text, defaultName }) : null;
+  },
+  async exportDocx(doc: ExportDocument, documentPath: string | null, defaultName: string): Promise<string | null> {
+    if (!isDesktop) throw new Error('Word 导出需要桌面版。');
+    return invoke('export_docx_file', { doc, documentPath, defaultName });
+  },
+  async searchWorkspace(workspace: string, options: SearchOptions): Promise<WorkspaceSearchResult> {
+    if (!isDesktop) throw new Error('工作区搜索需要桌面版。');
+    return invoke('search_workspace', { workspace, options });
+  },
+  async replaceInWorkspace(workspace: string, planToken: string, replacement: string): Promise<WorkspaceReplaceResult> {
+    if (!isDesktop) throw new Error('工作区替换需要桌面版。');
+    return invoke('replace_in_workspace', { workspace, planToken, replacement });
   },
   async pickDirectory(): Promise<string | null> {
     return isDesktop ? invoke('pick_temp_data_dir') : null;

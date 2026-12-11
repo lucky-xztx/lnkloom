@@ -47,17 +47,30 @@ pub async fn pick_open_document(
     .await
 }
 
+pub(super) fn clean_default_filename<'a>(requested: &'a str, fallback: &'a str) -> &'a str {
+    let name = requested.trim();
+    if crate::models::settings::is_valid_assets_folder_name(name) {
+        name
+    } else {
+        fallback
+    }
+}
+
 #[tauri::command]
 pub async fn pick_save_document(
     app: AppHandle,
     window: WebviewWindow,
+    default_name: Option<String>,
 ) -> Result<Option<String>, AppError> {
     blocking(move || {
         let dialog = app
             .dialog()
             .file()
             .add_filter("Markdown", &["md", "markdown"])
-            .set_file_name("未命名.md")
+            .set_file_name(clean_default_filename(
+                default_name.as_deref().unwrap_or_default(),
+                "未命名.md",
+            ))
             .set_parent(&window);
         let Some(path) = selected_path(dialog.blocking_save_file())? else {
             return Ok(None);

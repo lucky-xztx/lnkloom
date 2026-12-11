@@ -1,9 +1,12 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { BookOpen, CodeXml, FilePlus2, FolderOpen, PanelLeft, Save, Settings2, X } from 'lucide-react';
+import { BookOpen, CodeXml, FilePlus2, FolderOpen, PanelLeft, Save, Search, Settings2, X } from 'lucide-react';
 import { isDesktop } from './bridge/tauri';
 import { MarkdownEditor } from './components/Editor/MarkdownEditor';
+import type { FindRequest } from './components/Editor/FindReplaceBar';
+import type { WorkspaceSearchRequest } from './components/Sidebar/WorkspaceSearch';
+import { FileExportMenu } from './components/Window/FileExportMenu';
 import { Sidebar } from './components/Sidebar/Sidebar';
 import { StatusBar } from './components/StatusBar/StatusBar';
 import { useWindowMaximized, WindowControls } from './components/Window/WindowControls';
@@ -34,14 +37,19 @@ function useAutoSave() {
 export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsPresented, setSettingsPresented] = useState(false);
+  const [find, setFind] = useState<FindRequest | null>(null);
+  const [workspaceSearch, setWorkspaceSearch] = useState<WorkspaceSearchRequest | null>(null);
+  const closeFind = useCallback(() => setFind(null), []);
+  const openFind = useCallback((replace: boolean) => setFind((previous) => ({ replace, revision: (previous?.revision ?? 0) + 1 })), []);
   useEffect(() => { if (settingsOpen) setSettingsPresented(true); }, [settingsOpen]);
-  const editor = useEditorStore(useShallow(({ path, dirty, busy, mode, notice, newDocument, openDocument, save, setMode, clearNotice }) =>
-    ({ path, dirty, busy, mode, notice, newDocument, openDocument, save, setMode, clearNotice })));
+  const editor = useEditorStore(useShallow(({ path, dirty, busy, mode, notice, feedback, newDocument, openDocument, save, setMode, clearNotice }) =>
+    ({ path, dirty, busy, mode, notice, feedback, newDocument, openDocument, save, setMode, clearNotice })));
   const { showSidebar, showStatusBar, error, update } = useSettingsStore(useShallow(({ settings, error, update }) =>
     ({ showSidebar: settings.showSidebar, showStatusBar: settings.showStatusBar, error, update })));
   useAutoSave();
   const maximized = useWindowMaximized();
   const macTitleBar = isDesktop && /^Mac/i.test(navigator.platform);
+  const notice = editor.notice ?? editor.feedback;
   const filename = editor.path?.split(/[/\\]/).at(-1) ?? '未命名文档';
 
   useEffect(() => {
@@ -67,19 +75,28 @@ export default function App() {
 
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
       const e = useEditorStore.getState();
       const s = useSettingsStore.getState();
       const key = event.key.toLowerCase();
       if (key === ',' && !event.shiftKey) { event.preventDefault(); setSettingsOpen((open) => !open); return; }
       if (settingsOpen) return;
-      if (key === 's') { event.preventDefault(); void e.save(); }
+      if (key === 's') { event.preventDefault(); void (event.shiftKey ? e.saveAs() : e.save()); }
+      if (key === 'p' && !event.shiftKey) { event.preventDefault(); void e.exportDocument('pdf'); }
+      if (key === 'f' || key === 'h') {
+        event.preventDefault();
+        if (event.shiftKey) {
+          if (!s.settings.showSidebar) void s.update({ showSidebar: true });
+          e.setSidebarTab('search');
+          setWorkspaceSearch((previous) => ({ replace: key === 'h', revision: (previous?.revision ?? 0) + 1 }));
+        } else openFind(key === 'h');
+      }
       if (key === '/') { event.preventDefault(); e.setMode(e.mode === 'rich' ? 'source' : 'rich'); }
       if (key === '\\') { event.preventDefault(); void s.update({ showSidebar: !s.settings.showSidebar }); }
     };
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [settingsOpen]);
+  }, [settingsOpen, openFind]);
 
   return <div className="app-shell" data-desktop={isDesktop} data-maximized={maximized}>
     <header className="app-header" data-tauri-drag-region="deep">
@@ -94,6 +111,8 @@ export default function App() {
           <button className="icon-button" aria-label="新建文档" disabled={editor.busy} title="新建文档" onClick={editor.newDocument}><FilePlus2 size={17} /></button>
           <button className="icon-button" aria-label="打开文档" disabled={editor.busy} title="打开文档" onClick={() => void editor.openDocument()}><FolderOpen size={17} /></button>
           <button className="icon-button" aria-label="保存文档" disabled={editor.busy} title="保存 (Ctrl / ⌘ + S)" onClick={() => void editor.save()}><Save size={17} /></button>
+          <FileExportMenu disabled={editor.busy} />
+          <button className="icon-button" aria-label="查找与替换" aria-pressed={Boolean(find)} title="查找 / 替换 (Ctrl / ⌘ + F / H)" onClick={() => find ? closeFind() : openFind(false)}><Search size={17} /></button>
           <button className="icon-button" aria-label="源码模式" aria-pressed={editor.mode === 'source'} title="切换源码 (Ctrl / ⌘ + /)" onClick={() => editor.setMode(editor.mode === 'rich' ? 'source' : 'rich')}><CodeXml size={18} /></button>
           <button className="icon-button" aria-label="写作设置" title="设置 (Ctrl / ⌘ + ,)" onClick={() => setSettingsOpen(true)}><Settings2 size={17} /></button>
         </div>
@@ -101,12 +120,12 @@ export default function App() {
       </div>
     </header>
     <main className="app-main">
-      <Sidebar open={showSidebar} />
+      <Sidebar open={showSidebar} searchRequest={workspaceSearch} />
       <div className="editor-pane">
-        {(editor.notice || error) && <div role="status" className="notice"><span>{editor.notice ?? error}</span>
-          {editor.notice ? <button className="icon-button" aria-label="关闭提示" onClick={editor.clearNotice}><X size={15} /></button>
+        {(notice || error) && <div role="status" className="notice"><span>{notice ?? error}</span>
+          {notice ? <button className="icon-button" aria-label="关闭提示" onClick={editor.clearNotice}><X size={15} /></button>
             : <button className="subtle-button" onClick={() => setSettingsOpen(true)}>打开设置</button>}</div>}
-        <MarkdownEditor />
+        <MarkdownEditor find={find} closeFind={closeFind} />
       </div>
     </main>
     {showStatusBar && <StatusBar onSettings={() => setSettingsOpen(true)} />}

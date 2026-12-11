@@ -18,7 +18,7 @@ import Highlight from '@tiptap/extension-highlight';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import Underline from '@tiptap/extension-underline';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { EditorContextMenu, type MenuPoint } from './EditorContextMenu';
 import { useEditorStore } from '../../stores/useEditorStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
@@ -26,6 +26,14 @@ import { htmlToMarkdown, markdownToHtml } from '../../utils/markdownCodec';
 import { smoothScrollElementTo } from '../../utils/motion';
 import { createIncrementalHighlightPlugin } from '../../utils/incrementalHighlight';
 import { computeRichMetrics } from '../../utils/docMetrics';
+import { createRichSearchPlugin } from '../../utils/richSearchPlugin';
+import { FindReplaceBar, type FindRequest } from './FindReplaceBar';
+
+interface FindProps { find?: FindRequest | null; closeFind?: () => void }
+const searchDecorations = Extension.create({
+  name: 'inkloomFind',
+  addProseMirrorPlugins() { return [createRichSearchPlugin()]; },
+});
 
 export function editLink(editor: Editor) {
   const current = editor.getAttributes('link').href as string | undefined;
@@ -90,9 +98,13 @@ function blobToDataUrl(file: Blob): Promise<string> {
 }
 
 async function insertImageFiles(editor: Editor, files: readonly Blob[], dropAt?: number) {
-  const { documentId, path } = useEditorStore.getState();
+  const { documentId, path, movingDocument, editingLocked } = useEditorStore.getState();
+  if (movingDocument || editingLocked) { useEditorStore.getState().showNotice('正在另存或替换，请稍后重新粘贴图片。'); return; }
   const before = editor.state.doc;
-  const live = () => !editor.isDestroyed && useEditorStore.getState().documentId === documentId;
+  const live = () => {
+    const current = useEditorStore.getState();
+    return !editor.isDestroyed && current.documentId === documentId && !current.movingDocument && !current.editingLocked;
+  };
   const folder = useSettingsStore.getState().settings.assetsFolderName;
   const nodes: { type: string; attrs: { src: string; alt: string } }[] = [];
   let notice: string | null = null;
@@ -154,7 +166,7 @@ const extensions = [
   StarterKit.configure({ codeBlock: false, underline: false, trailingNode: false, link: { openOnClick: false, autolink: false, linkOnPaste: false } }),
   Placeholder.configure({ placeholder: '写下第一句话…' }),
   TaskList, TaskItem.configure({ nested: true }), Typography, Underline, writingShortcuts, codeBlock, inkloomImage,
-  Table.configure({ resizable: false, renderWrapper: true }), TableRow, TableHeader, TableCell,
+  Table.configure({ resizable: false, renderWrapper: true }), TableRow, TableHeader, TableCell, searchDecorations,
   Highlight.extend({
     addInputRules() { return [markInputRule({ find: /(?<![=\\])(==([^=\n]+)==)$/u, type: this.type })]; },
   }).configure({ multicolor: false }),
@@ -197,10 +209,11 @@ function menuKey(event: KeyboardEvent) {
   return event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
 }
 
-function RichEditor() {
+function RichEditor({ find, closeFind }: FindProps) {
   const [menu, setMenu] = useState<MenuPoint | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const [initial] = useState(() => markdownToHtml(useEditorStore.getState().content, true));
+  const editingLocked = useEditorStore((state) => state.editingLocked);
   const spellCheck = useSettingsStore((state) => state.settings.spellCheck);
   const metricTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -287,6 +300,7 @@ function RichEditor() {
       useEditorStore.getState().registerRichSerializer(null);
     };
   }, [editor, scheduleSave]);
+  useLayoutEffect(() => { if (editor && editor.isEditable === editingLocked) editor.setEditable(!editingLocked, false); }, [editor, editingLocked]);
   useEffect(() => { editor?.view.dom.setAttribute('spellcheck', String(spellCheck)); }, [editor, spellCheck]);
   function openMenu(event: MouseEvent<HTMLDivElement>) {
     if (!editor || editor.view.composing) return;
@@ -304,15 +318,17 @@ function RichEditor() {
     setMenu({ x: rect.left, y: rect.bottom });
   }
   return <>
-    <EditorContent editor={editor} className="rich-editor ink-panel-in" onContextMenu={openMenu} onKeyDown={openKeyboardMenu} />
-    {editor && menu && <EditorContextMenu point={menu} target={{ editor }} onClose={closeMenu} onEditLink={editLink} onPasteRich={pasteRichClipboard} />}
+    {find && closeFind && editor && <FindReplaceBar request={find} onClose={closeFind} editor={editor} />}
+    <EditorScroll><EditorContent editor={editor} className="rich-editor ink-panel-in" onContextMenu={openMenu} onKeyDown={openKeyboardMenu} /></EditorScroll>
+    {editor && menu && !editingLocked && <EditorContextMenu point={menu} target={{ editor }} onClose={closeMenu} onEditLink={editLink} onPasteRich={pasteRichClipboard} />}
   </>;
 }
 
-function SourceEditor() {
+function SourceEditor({ find, closeFind }: FindProps) {
   const [menu, setMenu] = useState<MenuPoint | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
-  const textarea = useRef<HTMLTextAreaElement>(null);
+  const [textarea, setTextarea] = useState<HTMLTextAreaElement | null>(null);
+  const editingLocked = useEditorStore((state) => state.editingLocked);
   const content = useEditorStore((state) => state.content);
   const setContent = useEditorStore((state) => state.setContent);
   const spellCheck = useSettingsStore((state) => state.settings.spellCheck);
@@ -326,7 +342,7 @@ function SourceEditor() {
       return;
     }
     // Let Tab move focus; Ctrl/Command+] indents without trapping keyboard users.
-    if (!(event.ctrlKey || event.metaKey) || event.key !== ']' || event.nativeEvent.isComposing) return;
+    if (editingLocked || !(event.ctrlKey || event.metaKey) || event.key !== ']' || event.nativeEvent.isComposing) return;
     event.preventDefault();
     const input = event.currentTarget;
     input.setRangeText(' '.repeat(tabSize), input.selectionStart, input.selectionEnd, 'end');
@@ -334,19 +350,24 @@ function SourceEditor() {
   }
 
   return <>
-    <textarea ref={textarea} id="inkloom-source" className="source-editor ink-panel-in" value={content} aria-label="Markdown 源码编辑区"
+    {find && closeFind && textarea && <FindReplaceBar request={find} onClose={closeFind} textarea={textarea} />}
+    <EditorScroll><textarea ref={setTextarea} id="inkloom-source" className="source-editor ink-panel-in" value={content} readOnly={editingLocked} aria-label="Markdown 源码编辑区"
       placeholder="写下第一句话…" spellCheck={spellCheck} onChange={(event) => setContent(event.currentTarget.value)} onKeyDown={sourceKey}
-      onContextMenu={(event) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }); }} />
-    {textarea.current && menu && <EditorContextMenu point={menu} target={{ textarea: textarea.current }} onClose={closeMenu} onEditLink={editLink} />}
+      onContextMenu={(event) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }); }} /></EditorScroll>
+    {textarea && menu && !editingLocked && <EditorContextMenu point={menu} target={{ textarea }} onClose={closeMenu} onEditLink={editLink} />}
   </>;
 }
 
-export function MarkdownEditor() {
-  const mode = useEditorStore((state) => state.mode);
-  const documentId = useEditorStore((state) => state.documentId);
+function EditorScroll({ children }: { children: ReactNode }) {
   const focusMode = useSettingsStore((state) => state.settings.focusMode);
   const typewriterMode = useSettingsStore((state) => state.settings.typewriterMode);
   return <section className={`editor-scroll${focusMode ? ' focus-mode' : ''}${typewriterMode ? ' typewriter-mode' : ''}`} aria-label="文档">
-    {mode === 'source' ? <SourceEditor key={documentId} /> : <RichEditor key={documentId} />}
+    {children}
   </section>;
+}
+
+export function MarkdownEditor(props: FindProps) {
+  const mode = useEditorStore((state) => state.mode);
+  const documentId = useEditorStore((state) => state.documentId);
+  return mode === 'source' ? <SourceEditor key={documentId} {...props} /> : <RichEditor key={documentId} {...props} />;
 }

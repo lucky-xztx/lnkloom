@@ -2,14 +2,20 @@ mod commands;
 mod models;
 mod services;
 
-use commands::{asset_commands, file_commands, font_commands, settings_commands, theme_commands};
-use services::{asset_service::AssetSessionState, settings_service};
+use commands::{
+    asset_commands, export_commands, file_commands, font_commands, search_commands,
+    settings_commands, theme_commands,
+};
+use services::{
+    asset_service::AssetSessionState, search_service::WorkspaceSearchState, settings_service,
+};
 use tauri::Manager;
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AssetSessionState::default())
+        .manage(WorkspaceSearchState::default())
         .setup(|app| {
             let settings = app
                 .path()
@@ -39,6 +45,12 @@ pub fn run() {
             asset_commands::save_pasted_image,
             asset_commands::read_local_image,
             asset_commands::save_document_with_drafts,
+            asset_commands::save_document_with_assets,
+            export_commands::export_html_file,
+            export_commands::export_text_file,
+            export_commands::export_docx_file,
+            search_commands::search_workspace,
+            search_commands::replace_in_workspace,
             font_commands::get_system_fonts,
             settings_commands::get_settings,
             settings_commands::put_settings,

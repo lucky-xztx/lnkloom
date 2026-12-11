@@ -6,7 +6,7 @@ use super::{blocking, config_dir, file_commands::selected_path};
 use crate::{
     models::error::AppError,
     services::{
-        asset_service::{self, AssetSessionState, SaveDocumentResult, SavedImageResult},
+        asset_service::{self, AssetSessionState, ImageSpan, SaveDocumentResult, SavedImageResult},
         data_dir_service::{self, DataDirInfo},
         settings_service,
     },
@@ -106,6 +106,32 @@ pub async fn save_document_with_drafts(
             content,
             draft_tokens,
             &assets_folder_name,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn save_document_with_assets(
+    app: AppHandle,
+    path: String,
+    source_document_path: Option<String>,
+    content: String,
+    draft_tokens: Vec<String>,
+    relative_images: Vec<String>,
+    assets_folder_name: String,
+    image_spans: Option<Vec<ImageSpan>>,
+) -> Result<SaveDocumentResult, AppError> {
+    blocking(move || {
+        asset_service::save_with_assets(
+            &app.state::<AssetSessionState>(),
+            Path::new(&path),
+            source_document_path.as_deref().map(Path::new),
+            content,
+            draft_tokens,
+            relative_images,
+            &assets_folder_name,
+            image_spans,
         )
     })
     .await

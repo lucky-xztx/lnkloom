@@ -24,9 +24,9 @@ export function setCachedImagePreview(path: string | null, src: string, value: s
   }
 }
 
-export function promoteCachedImagePreviews(target: string, mapping: Record<string, string>): void {
+export function promoteCachedImagePreviews(target: string, mapping: Record<string, string>, source: string | null = null): void {
   for (const [draft, relative] of Object.entries(mapping)) {
-    const url = getCachedImagePreview(null, draft);
+    const url = getCachedImagePreview(draft.startsWith('inkloom-draft://') ? null : source, draft);
     if (url) setCachedImagePreview(target, relative, url);
   }
 }

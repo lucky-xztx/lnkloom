@@ -67,7 +67,7 @@ svg { flex-shrink: 0; }
 .sidebar { display: flex; flex-direction: column; width: var(--sidebar-size); flex: none; border: 1px solid var(--ink-glass-border); border-radius: var(--ink-panel-radius); margin: 10px 0 10px 10px; padding: 11px 9px; font-size: 13px; transition: opacity var(--ink-duration) var(--ink-ease), translate var(--ink-duration-slow) var(--ink-ease-slow); }
 .sidebar-shell[data-open='false'] .sidebar { opacity: 0; translate: -10px 0; }
 .sidebar-body { display: flex; flex-direction: column; min-height: 0; }
-.sidebar-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; background: var(--ink-sidebar-bg); border-radius: 10px; }
+.sidebar-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 3px; background: var(--ink-sidebar-bg); border-radius: 10px; }
 .sidebar-tabs button { display: flex; justify-content: center; align-items: center; gap: 6px; border-radius: 8px; color: var(--ink-muted); padding: 5px; }
 .sidebar-tabs button[aria-pressed='true'] { background: var(--ink-surface); color: var(--ink-fg); box-shadow: 0 1px 3px #17203320; }
 .sidebar-caption { display: flex; align-items: center; gap: 1px; min-width: 0; margin: 13px 0 4px; }
@@ -383,8 +383,8 @@ input[type="checkbox"] { accent-color: var(--ink-accent-ink); }
 .sidebar, .app-header, .status-bar, .editor-scroll { contain: layout style; }
 @media (max-width: 600px) {
   .sidebar-shell { --sidebar-size: min(var(--ink-sidebar-width), 38vw); }
-  .sidebar-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sidebar-tabs button { gap: 4px; padding-inline: 2px; white-space: nowrap; }
+  .sidebar-tabs svg { width: 13px; }
 }
 
 /* Short, discrete transitions only; never animate the editor canvas behind typing. */
@@ -429,4 +429,58 @@ input[type="checkbox"] { accent-color: var(--ink-accent-ink); }
 @media (max-width: 720px) {
   .storage-row { flex-direction: column; align-items: flex-start; gap: 6px; }
   .assets-folder-input { max-width: 100%; }
+}
+
+/* Document commands and search use the same surfaces as the existing editor UI. */
+.header-actions .file-export-button { display: inline-flex; justify-content: center; width: 34px; gap: 1px; }
+.file-export-button[aria-expanded='true'] { background: var(--ink-accent-soft); color: var(--ink-accent-ink); }
+.file-export-menu button { grid-template-columns: minmax(0, 1fr) auto; }
+.find-replace-bar { align-self: end; width: min(100% - 16px, 470px); margin: 8px 8px 0; padding: 6px; border: 1px solid var(--ink-glass-border); border-radius: 10px; background: var(--ink-surface); box-shadow: var(--ink-liquid-rim); font-size: 12px; }
+.find-row { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; }
+.find-row input, .workspace-search input { min-width: 0; padding: 4px 7px; border: 1px solid var(--ink-border); border-radius: 6px; background: var(--ink-editor-bg); }
+.find-row input { flex: 1 1 88px; }
+.find-row button { display: grid; place-items: center; min-width: 25px; min-height: 25px; border-radius: 6px; padding: 2px 5px; white-space: nowrap; color: var(--ink-muted); }
+.find-row button:is(:hover, [aria-pressed='true'], [aria-expanded='true']):not(:disabled) { color: var(--ink-accent-ink); background: var(--ink-accent-soft); }
+.find-count { min-width: 2.2ch; padding: 0 3px; color: var(--ink-muted); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: center; }
+.find-replacement { margin-top: 4px; }
+.find-replace-bar p, .workspace-search p { padding: 3px 2px; color: var(--ink-muted); overflow-wrap: anywhere; }
+.tiptap .search-match { background: color-mix(in srgb, #eeb445 30%, transparent); border-radius: 2px; }
+.tiptap .search-match-active { background: color-mix(in srgb, #eeb445 57%, transparent); box-shadow: inset 0 -1px #be7c12; }
+.workspace-search { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 5px; margin-top: 11px; font-size: 12px; }
+.workspace-search input { width: 100%; }
+.workspace-search-options button:last-child { margin-inline-start: auto; }
+.workspace-replacement { display: grid; gap: 5px; }
+.workspace-replacement .subtle-button { justify-self: end; color: var(--ink-accent-ink); background: var(--ink-accent-soft); }
+.workspace-results { margin-top: 0; }
+.workspace-group summary, .workspace-group button { display: flex; align-items: center; gap: 5px; width: 100%; text-align: start; cursor: pointer; padding: 4px 5px; border-radius: 5px; }
+.workspace-group summary::-webkit-details-marker { display: none; }
+.workspace-group summary::before { content: '›'; }
+.workspace-group[open] > summary::before { transform: rotate(90deg); }
+.workspace-group span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-group small { flex: none; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.workspace-group li { padding-inline-start: 8px; }
+.workspace-group button:hover { background: var(--ink-code-bg); }
+
+.print-sheet { display: none; }
+@page { margin: 16mm; }
+@media print {
+  :root, body { background: #fff !important; color: #161616 !important; }
+  body:has(> .print-sheet) > :not(.print-sheet) { display: none !important; }
+  .print-sheet { display: block; color: #161616; font: 11pt/1.55 system-ui, sans-serif; overflow-wrap: anywhere; }
+  .print-sheet :is(h1,h2,h3,h4,h5,h6) { margin: 1em 0 .35em; font-weight: 700; line-height: 1.22; break-after: avoid; }
+  .print-sheet h1 { font-size: 21pt; }
+  .print-sheet h2 { font-size: 16pt; }
+  .print-sheet h3 { font-size: 13pt; }
+  .print-sheet :is(p,ul,ol,blockquote,pre,table) { margin: .55em 0; }
+  .print-sheet :is(ul,ol) { padding-inline-start: 1.6em; }
+  .print-sheet ul { list-style: disc; }
+  .print-sheet ol { list-style: decimal; }
+  .print-sheet blockquote { border-inline-start: 2px solid #8a8a8a; padding-inline-start: .7em; }
+  .print-sheet pre { white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #aaa; padding: .55em; }
+  .print-sheet a { color: #161616; text-decoration: underline; }
+  .print-sheet table { width: 100%; border-collapse: collapse; }
+  .print-sheet thead { display: table-header-group; }
+  .print-sheet tr, .print-sheet img { break-inside: avoid; }
+  .print-sheet :is(th,td) { border: 1px solid #999; padding: .25em .4em; text-align: start; vertical-align: top; }
+  .print-sheet img { max-width: 100%; max-height: 185mm; object-fit: contain; }
 }

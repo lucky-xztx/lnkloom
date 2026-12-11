@@ -13,10 +13,11 @@ beforeEach(() => {
   flags.desktop = false;
   localStorage.clear();
   editor().registerRichSerializer(null);
+  useEditorStore.setState(useEditorStore.getInitialState());
   useEditorStore.setState({ mode: 'rich', content: '# 原文', savedContent: '# 原文', dirty: false, busy: false, path: '预览草稿.md', notice: null });
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('富文本的延迟同步', () => {
   it('连续的输入只标记脏状态，不序列化或通知其他订阅者', () => {
@@ -102,5 +103,94 @@ describe('首次保存的草稿图片', () => {
     complete(promoted);
     await save;
     expect(editor()).toMatchObject({ content: `新内容\n\n${saved}`, savedContent: saved, dirty: true });
+  });
+});
+
+
+describe('另存和导出', () => {
+  const original = '/notes/old.md';
+  const target = '/notes/archive/new.md';
+  const before = '![图](./pic.png)';
+  const after = '![图](./assets/copied.png)';
+
+  it('取消或失败保留原路径和修改，不刷新文件树', async () => {
+    flags.desktop = true;
+    useEditorStore.setState({ path: original, workspace: '/notes', mode: 'source', content: before, dirty: true });
+    const picker = vi.spyOn(desktop, 'pickSavePath').mockResolvedValueOnce(null).mockResolvedValueOnce(target);
+    const write = vi.spyOn(desktop, 'saveDocumentWithAssets').mockRejectedValueOnce(new Error('写入失败'));
+    const tree = vi.spyOn(desktop, 'workspaceTree');
+    await editor().saveAs();
+    expect(write).not.toHaveBeenCalled();
+    expect(editor()).toMatchObject({ path: original, dirty: true, busy: false, movingDocument: false });
+    await editor().saveAs();
+    expect(picker).toHaveBeenCalledWith('old.md');
+    expect(editor()).toMatchObject({ path: original, content: before, dirty: true, notice: '写入失败' });
+    expect(tree).not.toHaveBeenCalled();
+  });
+
+  it('另存成功后切换路径和刷新树，保留并发编辑并更新图片', async () => {
+    flags.desktop = true;
+    useEditorStore.setState({ path: original, workspace: '/notes', mode: 'source', content: before, dirty: true });
+    vi.spyOn(desktop, 'pickSavePath').mockResolvedValue(target);
+    const write = vi.spyOn(desktop, 'saveDocumentWithAssets').mockImplementation(async () => {
+      editor().setContent(`并发写作\n\n${before}`);
+      expect(editor().path).toBe(original);
+      return { savedContent: after, promotedMap: { './pic.png': './assets/copied.png' } };
+    });
+    const tree = vi.spyOn(desktop, 'workspaceTree').mockResolvedValue([{ name: 'new.md', path: target, isDir: false, children: [] }]);
+    await editor().saveAs();
+    expect(write).toHaveBeenCalledWith(target, original, before, [], ['./pic.png'], 'assets', [{ start: 5, end: 14 }]);
+    expect(tree).toHaveBeenCalledWith('/notes');
+    expect(editor()).toMatchObject({ path: target, content: `并发写作\n\n${after}`, savedContent: after, dirty: true, notice: null,
+      feedback: '已另存为 Markdown 文档。', tree: [{ path: target }] });
+  });
+
+  it('浏览器另存触发下载但不改变草稿路径或保存状态', async () => {
+    vi.useFakeTimers();
+    const tools = await import('../utils/documentExport');
+    const download = vi.spyOn(tools, 'downloadTextFile').mockImplementation(() => {});
+    useEditorStore.setState({ path: original, content: before, dirty: true, notice: '旧错误' });
+    await editor().saveAs();
+    expect(download).toHaveBeenCalledWith('old.md', before, 'text/markdown;charset=utf-8');
+    expect(editor()).toMatchObject({ path: original, content: before, savedContent: '# 原文', dirty: true, notice: null, feedback: '已请求下载 Markdown 副本。' });
+  });
+
+  it('导出当前稿件，但不改变文档路径或已保存快照', async () => {
+    flags.desktop = true;
+    useEditorStore.setState({ path: original, content: '**文档**', dirty: true, notice: '旧错误' });
+    const write = vi.spyOn(desktop, 'exportText').mockResolvedValue('/exports/old.txt');
+    await editor().exportDocument('txt');
+    expect(write).toHaveBeenCalledWith('文档', 'old.txt');
+    expect(editor()).toMatchObject({ path: original, dirty: true, savedContent: '# 原文', notice: null, feedback: '已导出 · old.txt' });
+  });
+});
+
+describe('工作区替换', () => {
+  const workspace = '/notes';
+  const path = '/notes/active.md';
+  const result = { filesChanged: 1, replacements: 2, updatedPaths: [path], skippedConflicts: ['/notes/stale.md'], errors: [{ path: '/notes/locked.md', message: '写入失败' }] };
+
+  it('当前工作区文件有未保存修改时拒绝直接修改磁盘', async () => {
+    flags.desktop = true;
+    useEditorStore.setState({ workspace, path, mode: 'source', dirty: true });
+    const replace = vi.spyOn(desktop, 'replaceInWorkspace');
+    expect(await editor().applyWorkspaceReplace(workspace, 'token', '替换')).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+    expect(editor()).toMatchObject({ path, dirty: true, editingLocked: false, notice: expect.stringContaining('未保存') });
+  });
+
+  it('重新载入改动的当前文档，同时显示结果中的冲突和失败', async () => {
+    flags.desktop = true;
+    useEditorStore.setState({ workspace, path, mode: 'source', dirty: false });
+    const replace = vi.spyOn(desktop, 'replaceInWorkspace').mockImplementation(async () => {
+      expect(editor().editingLocked).toBe(true);
+      return result;
+    });
+    const read = vi.spyOn(desktop, 'readDocument').mockResolvedValue({ path, content: '替换后' });
+    expect(await editor().applyWorkspaceReplace(workspace, 'token', '替换')).toEqual(result);
+    expect(replace).toHaveBeenCalledWith(workspace, 'token', '替换');
+    expect(read).toHaveBeenCalledWith(path);
+    expect(editor()).toMatchObject({ path, mode: 'source', content: '替换后', savedContent: '替换后', dirty: false, editingLocked: false,
+      notice: null, feedback: expect.stringContaining('跳过冲突 1 个，失败 1 个') });
   });
 });

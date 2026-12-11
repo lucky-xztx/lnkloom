@@ -1,10 +1,11 @@
 import { memo, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { BookOpenText, FilePlus2, FileText, Folder, FolderOpen, ListTree } from 'lucide-react';
+import { BookOpenText, FilePlus2, FileText, Folder, FolderOpen, ListTree, Search } from 'lucide-react';
 import { useEditorStore } from '../../stores/useEditorStore';
 import type { FileNode } from '../../types/document';
 import { extractHeadings } from '../../utils/markdown';
 import { smoothScrollElementTo } from '../../utils/motion';
+import { WorkspaceSearch, type WorkspaceSearchRequest } from './WorkspaceSearch';
 
 const FileTree = memo(function FileTreeView({ nodes, path }: { nodes: FileNode[]; path: string | null }) {
   return <ul className="file-tree">{nodes.map((node) => <li key={node.path}>
@@ -33,7 +34,7 @@ function jumpToHeading(line: number, index: number) {
   }
 }
 
-export function Sidebar({ open }: { open: boolean }) {
+export function Sidebar({ open, searchRequest }: { open: boolean; searchRequest?: WorkspaceSearchRequest | null }) {
   const { sidebarTab, setSidebarTab, workspace, tree, path, openWorkspace, newDocument } = useEditorStore(useShallow(
     ({ sidebarTab, setSidebarTab, workspace, tree, path, openWorkspace, newDocument }) =>
       ({ sidebarTab, setSidebarTab, workspace, tree, path, openWorkspace, newDocument }),
@@ -47,6 +48,7 @@ export function Sidebar({ open }: { open: boolean }) {
     <div className="sidebar-tabs" aria-label="导航类型">
       <button aria-pressed={sidebarTab === 'files'} onClick={() => setSidebarTab('files')}><Folder size={15} /> 文件</button>
       <button aria-pressed={sidebarTab === 'outline'} onClick={() => setSidebarTab('outline')}><ListTree size={15} /> 大纲</button>
+      <button aria-pressed={sidebarTab === 'search'} onClick={() => setSidebarTab('search')}><Search size={15} /> 搜索</button>
     </div>
     {sidebarTab === 'files' ? <div key="files" className="sidebar-body ink-panel-in">
       <div className="sidebar-caption"><span title={workspace ?? undefined}>{workspaceName}</span>
@@ -62,7 +64,7 @@ export function Sidebar({ open }: { open: boolean }) {
         <p><span>打开设置</span><kbd>Ctrl/⌘ + ,</kbd></p>
         <p><span>段落与格式</span><kbd>右键正文</kbd></p>
       </div>}
-    </div> : <nav key="outline" className="sidebar-scroll ink-panel-in" aria-label="标题大纲">
+    </div> : sidebarTab === 'search' ? <WorkspaceSearch request={open ? searchRequest : null} /> : <nav key="outline" className="sidebar-scroll ink-panel-in" aria-label="标题大纲">
       {headings.length === 0 ? <p className="sidebar-empty">添加标题后，大纲会显示在这里。</p>
         : <ul className="outline">{headings.map((heading, index) => <li key={`${heading.line}-${index}`}>
           <button data-heading-level={heading.level} style={{ paddingInlineStart: `${10 + (heading.level - 1) * 9}px` }} title={heading.text}
