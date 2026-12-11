@@ -1,0 +1,79 @@
+use std::{fs, io::ErrorKind, path::Path};
+
+use super::file_service::write_atomic;
+use crate::models::{error::AppError, settings::AppSettings};
+
+type Result<T> = std::result::Result<T, AppError>;
+const SETTINGS_FILENAME: &str = "settings.json";
+
+pub fn load_settings(dir: &Path) -> Result<AppSettings> {
+    match fs::read_to_string(dir.join(SETTINGS_FILENAME)) {
+        Ok(content) => Ok(serde_json::from_str::<AppSettings>(
+            content.trim_start_matches('\u{feff}'),
+        )?
+        .normalized()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(AppSettings::default()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub fn save_settings(dir: &Path, settings: AppSettings) -> Result<()> {
+    fs::create_dir_all(dir.join("themes"))?;
+    let buffer = serde_json::to_vec_pretty(&settings.normalized())?;
+    write_atomic(&dir.join(SETTINGS_FILENAME), &buffer)
+}
+
+pub fn reset_settings(dir: &Path) -> Result<AppSettings> {
+    let settings = AppSettings::default();
+    save_settings(dir, settings.clone())?;
+    Ok(settings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn missing_configuration_uses_defaults() {
+        let dir = tempdir().unwrap();
+        assert_eq!(load_settings(dir.path()).unwrap(), AppSettings::default());
+    }
+
+    #[test]
+    fn round_trip_and_reset_configuration() {
+        let dir = tempdir().unwrap();
+        let settings = AppSettings {
+            theme: "vellum-paper".into(),
+            font_size: 19,
+            ..AppSettings::default()
+        };
+        save_settings(dir.path(), settings.clone()).unwrap();
+        assert_eq!(load_settings(dir.path()).unwrap(), settings);
+        assert_eq!(reset_settings(dir.path()).unwrap(), AppSettings::default());
+        assert_eq!(load_settings(dir.path()).unwrap(), AppSettings::default());
+    }
+
+    #[test]
+    fn old_settings_get_defaults_and_range_checks() {
+        let dir = tempdir().unwrap();
+        fs::write(
+            dir.path().join(SETTINGS_FILENAME),
+            r#"{"showSidebar":false,"fontSize":2,"futureOption":true}"#,
+        )
+        .unwrap();
+        let settings = load_settings(dir.path()).unwrap();
+        assert!(!settings.show_sidebar);
+        assert_eq!(settings.font_size, 12);
+        assert_eq!(settings.line_height, AppSettings::default().line_height);
+    }
+
+    #[test]
+    fn corrupt_settings_are_reported_without_overwriting() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join(SETTINGS_FILENAME);
+        fs::write(&path, "{").unwrap();
+        assert!(matches!(load_settings(dir.path()), Err(AppError::Serde(_))));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{");
+    }
+}

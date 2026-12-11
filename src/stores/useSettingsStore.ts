@@ -1,0 +1,100 @@
+import { create } from 'zustand';
+import { desktop } from '../bridge/tauri';
+import { defaultSettings, type AppSettings } from '../types/settings';
+import { builtinThemes, type ThemeMeta } from '../types/theme';
+
+interface SettingsState {
+  settings: AppSettings;
+  themes: ThemeMeta[];
+  error: string | null;
+  load: () => Promise<void>;
+  update: (patch: Partial<AppSettings>) => Promise<void>;
+  reset: () => Promise<void>;
+}
+
+const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+let renderRevision = 0;
+let writeQueue: Promise<void> = Promise.resolve();
+let settingsLoadFailed = false;
+
+function styleElement(id: string, css: string): void {
+  let style = document.querySelector<HTMLStyleElement>(`#${id}`);
+  if (!style) {
+    style = document.createElement('style');
+    style.id = id;
+    document.head.append(style);
+  }
+  style.textContent = css;
+}
+
+export async function applySettings(settings: AppSettings): Promise<void> {
+  const revision = ++renderRevision;
+  const root = document.documentElement;
+  root.dataset.theme = settings.theme;
+  root.style.setProperty('--ink-font-family', settings.fontFamily || defaultSettings.fontFamily);
+  root.style.setProperty('--ink-code-font', settings.codeFontFamily || defaultSettings.codeFontFamily);
+  root.style.setProperty('--ink-font-size', `${settings.fontSize}px`);
+  root.style.setProperty('--ink-line-height', String(settings.lineHeight));
+  root.style.setProperty('--ink-content-max-width', `${settings.contentMaxWidth}px`);
+  root.style.setProperty('--ink-sidebar-width', `${settings.sidebarWidth}px`);
+  root.style.setProperty('--ink-tab-size', String(settings.tabSize));
+  styleElement('inkloom-theme-css', '');
+  styleElement('inkloom-custom-css', settings.customCss);
+  if (!settings.theme.startsWith('custom:')) return;
+  try {
+    const css = await desktop.getThemeCss(settings.theme);
+    if (revision === renderRevision) styleElement('inkloom-theme-css', css);
+  } catch (error) {
+    if (revision === renderRevision) throw error;
+  }
+}
+
+function persist(task: () => Promise<void>): Promise<void> {
+  const pending = writeQueue.then(task);
+  writeQueue = pending.catch(() => {});
+  return pending;
+}
+
+export const useSettingsStore = create<SettingsState>((set, get) => ({
+  settings: { ...defaultSettings },
+  themes: builtinThemes,
+  error: null,
+  async load() {
+    const results = await Promise.allSettled([desktop.getSettings(), desktop.getThemes()]);
+    const [settings, themes] = results;
+    settingsLoadFailed = settings.status === 'rejected';
+    if (settings.status === 'fulfilled') set({ settings: settings.value });
+    if (themes.status === 'fulfilled') set({ themes: themes.value });
+    const errors = results.flatMap((result) => result.status === 'rejected' ? [errorMessage(result.reason)] : []);
+    await applySettings(get().settings).catch((error) => errors.push(errorMessage(error)));
+    set({ error: errors.join('；') || null });
+  },
+  async update(patch) {
+    const settings = { ...get().settings, ...patch };
+    set({ settings });
+    const render = applySettings(settings);
+    try {
+      if (settingsLoadFailed) {
+        await render;
+        set({ error: '设置文件无法读入。修改仅在本次会话生效，恢复默认可重新启用保存。' });
+        return;
+      }
+      await Promise.all([render, persist(() => desktop.putSettings(settings))]);
+      if (get().settings === settings) set({ error: null });
+    } catch (error) {
+      if (get().settings === settings) set({ error: errorMessage(error) });
+    }
+  },
+  async reset() {
+    try {
+      await persist(async () => {
+        const settings = await desktop.resetSettings();
+        settingsLoadFailed = false;
+        set({ settings, error: null });
+        await applySettings(settings);
+      });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+}));

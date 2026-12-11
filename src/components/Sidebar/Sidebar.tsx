@@ -1,0 +1,53 @@
+import { useMemo } from 'react';
+import { BookOpenText, FilePlus2, FileText, Folder, FolderOpen, ListTree } from 'lucide-react';
+import { useEditorStore } from '../../stores/useEditorStore';
+import type { FileNode } from '../../types/document';
+import { extractHeadings } from '../../utils/markdown';
+
+function FileTree({ nodes, path }: { nodes: FileNode[]; path: string | null }) {
+  return <ul className="file-tree">{nodes.map((node) => <li key={node.path}>
+    {node.isDir
+      ? <details><summary title={node.path}><Folder size={15} /> <span>{node.name}</span></summary><FileTree nodes={node.children} path={path} /></details>
+      : <button className="file-entry" aria-current={path === node.path ? 'page' : undefined} title={node.path}
+          onClick={() => void useEditorStore.getState().openDocument(node.path)}><FileText size={15} /> <span>{node.name}</span></button>}
+  </li>)}</ul>;
+}
+
+function jumpToHeading(line: number, index: number) {
+  const source = document.querySelector<HTMLTextAreaElement>('#inkloom-source');
+  if (source) {
+    const offset = source.value.split('\n').slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0);
+    source.focus();
+    source.setSelectionRange(offset, offset);
+    source.scrollTop = Math.max(0, line - 2) * (parseFloat(getComputedStyle(source).lineHeight) || 24);
+    return;
+  }
+  document.querySelectorAll('.tiptap > :is(h1,h2,h3,h4,h5,h6)')[index]?.scrollIntoView({ block: 'center' });
+}
+
+export function Sidebar() {
+  const { sidebarTab, setSidebarTab, workspace, tree, path, content, openWorkspace, newDocument } = useEditorStore();
+  const headings = useMemo(() => sidebarTab === 'outline' ? extractHeadings(content) : [], [content, sidebarTab]);
+  const workspaceName = workspace?.split(/[/\\]/).filter(Boolean).at(-1) ?? '未打开文件夹';
+  return <aside className="sidebar" aria-label="文档导航">
+    <div className="sidebar-tabs" aria-label="导航类型">
+      <button aria-pressed={sidebarTab === 'files'} onClick={() => setSidebarTab('files')}><Folder size={15} /> 文件</button>
+      <button aria-pressed={sidebarTab === 'outline'} onClick={() => setSidebarTab('outline')}><ListTree size={15} /> 大纲</button>
+    </div>
+    {sidebarTab === 'files' ? <>
+      <div className="sidebar-caption"><span title={workspace ?? undefined}>{workspaceName}</span>
+        <button className="icon-button" title="打开文件夹" aria-label="打开文件夹" onClick={() => void openWorkspace()}><FolderOpen size={16} /></button>
+        <button className="icon-button" title="新建文档" aria-label="新建文档" onClick={newDocument}><FilePlus2 size={16} /></button>
+      </div>
+      {tree.length > 0 ? <nav className="sidebar-scroll" aria-label="工作区文件"><FileTree nodes={tree} path={path} /></nav>
+        : <div className="sidebar-empty"><BookOpenText size={22} /><p>{workspace ? '这个文件夹里还没有 Markdown 文档。' : '打开文件夹，在这里浏览 Markdown 文档。'}</p>
+          {!workspace && <button className="subtle-button" onClick={() => void openWorkspace()}>打开文件夹</button>}</div>}
+    </> : <nav className="sidebar-scroll" aria-label="标题大纲">
+      {headings.length === 0 ? <p className="sidebar-empty">添加标题后，大纲会显示在这里。</p>
+        : <ul className="outline">{headings.map((heading, index) => <li key={`${heading.line}-${index}`}>
+          <button style={{ paddingInlineStart: `${12 + (heading.level - 1) * 10}px` }} title={heading.text}
+            onClick={() => jumpToHeading(heading.line, index)}>{heading.text}</button>
+        </li>)}</ul>}
+    </nav>}
+  </aside>;
+}
