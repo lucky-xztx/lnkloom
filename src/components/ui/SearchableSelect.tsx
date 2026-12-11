@@ -1,7 +1,7 @@
 import { Check, ChevronDown } from 'lucide-react';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { scoreMatch } from '../../utils/fuzzySearch';
+import { normalizeQuery, prepareSearchItems, scorePreparedMatch } from '../../utils/fuzzySearch';
 
 export type SelectOption = {
   value: string;
@@ -30,6 +30,8 @@ type Props = {
 type Position = { left: number; top: number; width: number; maxHeight: number; above: boolean };
 const edge = 8;
 const gap = 5;
+const rowHeight = 29;
+const overscan = 6;
 const labelForCustom = (text: string) => `使用自定义：${text}`;
 
 export function SearchableSelect({ value, options, onChange, ariaLabel, searchable = true, searchPlaceholder = '输入名称或缩写…',
@@ -44,29 +46,40 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
   const [filtering, setFiltering] = useState(false);
   const [active, setActive] = useState(0);
   const [position, setPosition] = useState<Position | null>(null);
+  const [scrollRow, setScrollRow] = useState(0);
   const current = options.find((option) => option.value === value);
   const currentLabel = current?.label ?? value;
   const dialog = open ? trigger.current?.closest('dialog') : null;
   const term = filtering ? inputText.trim() : '';
 
+  // Don't index the closed language picker on every code block in the document.
+  const index = useMemo(() => open ? prepareSearchItems(options) : [], [open, options]);
   const results = useMemo(() => {
-    const filtered = term ? options.map((option) => ({
-      option, score: scoreMatch(term, option.label, [option.value, ...(option.keywords ?? [])]),
-    })).filter(({ score }) => score > 0).sort((a, b) => b.score - a.score).map(({ option }) => option) : [...options];
-    if (allowCustom && term && (!canUseCustom || canUseCustom(term)) && !options.some((option) =>
-      scoreMatch(term, option.label, option.keywords) === 1000 || scoreMatch(term, option.value) === 1000 ||
-      option.keywords?.some((keyword) => scoreMatch(term, keyword) === 1000))) {
+    if (!open) return [];
+    const query = normalizeQuery(term);
+    const filtered = query ? index.map((item) => ({ option: item.option, score: scorePreparedMatch(query, item) }))
+      .filter(({ score }) => score > 0).sort((a, b) => b.score - a.score).map(({ option }) => option) : [...options];
+    if (allowCustom && term && (!canUseCustom || canUseCustom(term)) && !index.some((item) => item.label === query || item.aliases.includes(query))) {
       filtered.push({ value: term, label: customLabel(term) });
     }
     return filtered;
-  }, [allowCustom, canUseCustom, customLabel, options, term]);
+  }, [allowCustom, canUseCustom, customLabel, index, open, options, term]);
   const focused = Math.max(0, Math.min(active, results.length - 1));
   const activeId = open && results.length ? `${listId}-${focused}` : undefined;
+  const virtual = results.length > 60;
+  const visibleRows = Math.ceil((position?.maxHeight ?? 310) / rowHeight);
+  const first = virtual ? Math.max(0, Math.min(scrollRow, results.length - 1) - overscan) : 0;
+  const last = virtual ? Math.min(results.length, scrollRow + visibleRows + overscan + 1) : results.length;
+  const rows = Array.from({ length: last - first }, (_, i) => first + i);
+  // Keep the active descendant mounted even when the user wheels away from it.
+  if (virtual && focused < first) rows.unshift(focused);
+  else if (virtual && focused >= last) rows.push(focused);
 
   const close = useCallback(() => {
     setOpen(false);
     setFiltering(false);
     setPosition(null);
+    setScrollRow(0);
   }, []);
 
   function show() {
@@ -138,16 +151,16 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
   }, [close, dialog, open, placement]);
 
   useLayoutEffect(() => {
-    if (!open || !list.current) return;
-    const option = list.current.children[focused] as HTMLElement | undefined;
-    if (!option) return;
     const parent = list.current;
-    const height = parent.clientHeight;
-    if (option.offsetTop < parent.scrollTop) parent.scrollTop = option.offsetTop;
-    else if (option.offsetTop + option.offsetHeight > parent.scrollTop + height) {
-      parent.scrollTop = option.offsetTop + option.offsetHeight - height;
-    }
-  }, [focused, open, position?.maxHeight, results]);
+    if (!open || !parent || !results.length) return;
+    const option = virtual ? null : parent.children[focused] as HTMLElement | undefined;
+    const top = virtual ? focused * rowHeight : option?.offsetTop ?? 0;
+    const bottom = top + (virtual ? rowHeight : option?.offsetHeight ?? 0);
+    const height = parent.clientHeight || Math.max(rowHeight, (position?.maxHeight ?? 310) - 10);
+    if (top < parent.scrollTop) parent.scrollTop = top;
+    else if (bottom > parent.scrollTop + height) parent.scrollTop = bottom - height;
+    if (virtual) setScrollRow(Math.floor(parent.scrollTop / rowHeight));
+  }, [focused, open, position?.maxHeight, results, virtual]);
 
   function handleKey(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === 'Escape' && !open) return;
@@ -164,6 +177,20 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
       if (open && !event.repeat && results[focused]) choose(results[focused]);
     }
   }
+
+  const renderRow = (i: number) => {
+    const option = results[i];
+    return <div key={option.value} id={`${listId}-${i}`} className="searchable-option" data-active={i === focused}
+      role="option" title={option.label} aria-selected={option.value === value}
+      aria-setsize={virtual ? results.length : undefined} aria-posinset={virtual ? i + 1 : undefined}
+      style={virtual ? { position: 'absolute', top: i * rowHeight, insetInline: 0, height: rowHeight } : undefined}
+      onMouseDown={(event) => event.preventDefault()} onMouseMove={() => setActive(i)} onClick={() => choose(option)}>
+      {option.swatch && <span className="searchable-swatch" style={{ backgroundColor: option.swatch }} aria-hidden="true" />}
+      <span className="searchable-value" style={option.fontPreview ? { fontFamily: option.fontPreview } : undefined}>{option.label}</span>
+      {option.hint && <span className="searchable-hint">{option.hint}</span>}
+      {option.value === value && <Check size={13} className="searchable-check" aria-hidden="true" />}
+    </div>;
+  };
 
   return <>
     <div ref={trigger} className={`searchable-trigger${compact ? ' searchable-compact' : ''}${className ? ` ${className}` : ''}`}
@@ -192,15 +219,9 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
     {open && createPortal(<div ref={popup} className="searchable-popover" data-dialog={Boolean(dialog)} data-above={position?.above} data-positioned={Boolean(position)}
       style={position ? { left: position.left, top: position.top, width: position.width, maxHeight: position.maxHeight } : { opacity: 0 }}
       onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
-      <div id={listId} ref={list} role="listbox" className="searchable-list" aria-label={ariaLabel}>
-        {results.map((option, i) => <div key={option.value} id={`${listId}-${i}`} className="searchable-option" data-active={i === focused}
-          role="option" title={option.label} aria-selected={option.value === value} onMouseDown={(event) => event.preventDefault()}
-          onMouseMove={() => setActive(i)} onClick={() => choose(option)}>
-          {option.swatch && <span className="searchable-swatch" style={{ backgroundColor: option.swatch }} aria-hidden="true" />}
-          <span className="searchable-value" style={option.fontPreview ? { fontFamily: option.fontPreview } : undefined}>{option.label}</span>
-          {option.hint && <span className="searchable-hint">{option.hint}</span>}
-          {option.value === value && <Check size={13} className="searchable-check" aria-hidden="true" />}
-        </div>)}
+      <div id={listId} ref={list} role="listbox" className="searchable-list" aria-label={ariaLabel}
+        onScroll={virtual ? (event) => setScrollRow(Math.floor(event.currentTarget.scrollTop / rowHeight)) : undefined}>
+        {virtual ? <div role="presentation" style={{ height: results.length * rowHeight, position: 'relative' }}>{rows.map(renderRow)}</div> : rows.map(renderRow)}
       </div>
       {!results.length && <p className="searchable-empty" role="status">没有匹配项</p>}
     </div>, dialog ?? document.body)}

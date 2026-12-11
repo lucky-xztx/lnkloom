@@ -24,6 +24,8 @@ import { useEditorStore } from '../../stores/useEditorStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { htmlToMarkdown, markdownToHtml } from '../../utils/markdownCodec';
 import { smoothScrollElementTo } from '../../utils/motion';
+import { createIncrementalHighlightPlugin } from '../../utils/incrementalHighlight';
+import { computeRichMetrics } from '../../utils/docMetrics';
 
 export function editLink(editor: Editor) {
   const current = editor.getAttributes('link').href as string | undefined;
@@ -61,10 +63,16 @@ lowlight.register('dockerfile', dockerfile);
 // Unknown fence labels round-trip unchanged, without trying every grammar on each edit.
 const codeBlock = CodeBlockLowlight.extend({
   addNodeView() { return ReactNodeViewRenderer(CodeBlockView); },
+  addProseMirrorPlugins() {
+    // Keep CodeBlock's VS Code paste handler, but not the full-document highlight plugin.
+    const inherited = this.parent?.() ?? [];
+    return [...inherited.filter((plugin) => !(plugin as typeof plugin & { key: string }).key.startsWith('lowlight$')),
+      createIncrementalHighlightPlugin({ name: this.name, lowlight, defaultLanguage: null })];
+  },
 }).configure({
   // Preserve unlabeled fences; only the view falls back to plain text.
   defaultLanguage: null,
-  lowlight: { ...lowlight, highlightAuto: (code: string) => lowlight.highlight('plaintext', code) },
+  lowlight,
 });
 
 const inkloomImage = Image.extend({
@@ -194,8 +202,24 @@ function RichEditor() {
   const closeMenu = useCallback(() => setMenu(null), []);
   const [initial] = useState(() => markdownToHtml(useEditorStore.getState().content, true));
   const spellCheck = useSettingsStore((state) => state.settings.spellCheck);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const metricTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const liveEditor = useRef<Editor | null>(null);
+  const scheduleSave = useCallback(() => {
+    clearTimeout(saveTimer.current);
+    const { autoSave, autoSaveDelayMs } = useSettingsStore.getState().settings;
+    const { path, dirty, notice } = useEditorStore.getState();
+    if (!autoSave || !path || !dirty || notice) return;
+    function saveWhenIdle() {
+      const editor = liveEditor.current;
+      const state = useEditorStore.getState();
+      if (!editor || editor.isDestroyed || state.mode !== 'rich' || !state.path || !state.dirty || state.notice || !useSettingsStore.getState().settings.autoSave) return;
+      if (state.busy || editor.view.composing) { saveTimer.current = setTimeout(saveWhenIdle, 150); return; }
+      state.flushRichContent();
+      if (useEditorStore.getState().dirty) void state.save(true);
+    }
+    saveTimer.current = setTimeout(saveWhenIdle, autoSaveDelayMs);
+  }, []);
   const editor = useEditor({
     extensions,
     content: initial,
@@ -222,16 +246,17 @@ function RichEditor() {
       },
     },
     onUpdate: ({ editor, transaction }) => {
-      if (transaction.getMeta('inkloomInternalPromote')) return;
-      useEditorStore.getState().markDirty();
-      if (timer.current !== null) clearTimeout(timer.current);
-      function synchronizeWhenIdle() {
-        timer.current = null;
+      clearTimeout(metricTimer.current);
+      function measureWhenIdle() {
         if (editor.isDestroyed) return;
-        if (editor.view.composing) { timer.current = setTimeout(synchronizeWhenIdle, 300); return; }
-        useEditorStore.getState().flushRichContent();
+        if (editor.view.composing) { metricTimer.current = setTimeout(measureWhenIdle, 120); return; }
+        useEditorStore.getState().setRichMetrics(computeRichMetrics(editor.state.doc));
       }
-      timer.current = setTimeout(synchronizeWhenIdle, 300);
+      metricTimer.current = setTimeout(measureWhenIdle, 120);
+      if (!transaction.getMeta('inkloomInternalPromote')) {
+        useEditorStore.getState().markDirty();
+        scheduleSave();
+      }
     },
     onSelectionUpdate: ({ editor }) => positionFocus(editor),
   });
@@ -247,12 +272,21 @@ function RichEditor() {
       });
       if (tr.docChanged) editor.view.dispatch(tr.setMeta('inkloomInternalPromote', true).setMeta('addToHistory', false));
     });
+    const stopSettings = useSettingsStore.subscribe(({ settings }, previous) => {
+      if (settings.autoSave !== previous.settings.autoSave || settings.autoSaveDelayMs !== previous.settings.autoSaveDelayMs) scheduleSave();
+    });
+    const stopEditor = useEditorStore.subscribe(({ path, notice }, previous) => {
+      if (path !== previous.path || notice !== previous.notice) scheduleSave();
+    });
     return () => {
       liveEditor.current = null;
-      if (timer.current !== null) clearTimeout(timer.current);
+      stopSettings();
+      stopEditor();
+      clearTimeout(metricTimer.current);
+      clearTimeout(saveTimer.current);
       useEditorStore.getState().registerRichSerializer(null);
     };
-  }, [editor]);
+  }, [editor, scheduleSave]);
   useEffect(() => { editor?.view.dom.setAttribute('spellcheck', String(spellCheck)); }, [editor, spellCheck]);
   function openMenu(event: MouseEvent<HTMLDivElement>) {
     if (!editor || editor.view.composing) return;

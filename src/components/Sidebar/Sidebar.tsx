@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { BookOpenText, FilePlus2, FileText, Folder, FolderOpen, ListTree } from 'lucide-react';
 import { useEditorStore } from '../../stores/useEditorStore';
@@ -6,14 +6,14 @@ import type { FileNode } from '../../types/document';
 import { extractHeadings } from '../../utils/markdown';
 import { smoothScrollElementTo } from '../../utils/motion';
 
-function FileTree({ nodes, path }: { nodes: FileNode[]; path: string | null }) {
+const FileTree = memo(function FileTreeView({ nodes, path }: { nodes: FileNode[]; path: string | null }) {
   return <ul className="file-tree">{nodes.map((node) => <li key={node.path}>
     {node.isDir
       ? <details><summary title={node.path}><Folder size={15} /> <span>{node.name}</span></summary><FileTree nodes={node.children} path={path} /></details>
       : <button className="file-entry" aria-current={path === node.path ? 'page' : undefined} title={node.path}
           onClick={() => void useEditorStore.getState().openDocument(node.path)}><FileText size={15} /> <span>{node.name}</span></button>}
   </li>)}</ul>;
-}
+});
 
 function jumpToHeading(line: number, index: number) {
   const source = document.querySelector<HTMLTextAreaElement>('#inkloom-source');
@@ -38,8 +38,9 @@ export function Sidebar({ open }: { open: boolean }) {
     ({ sidebarTab, setSidebarTab, workspace, tree, path, openWorkspace, newDocument }) =>
       ({ sidebarTab, setSidebarTab, workspace, tree, path, openWorkspace, newDocument }),
   ));
-  const content = useEditorStore((state) => open && state.sidebarTab === 'outline' ? state.content : '');
-  const headings = useMemo(() => sidebarTab === 'outline' ? extractHeadings(content) : [], [content, sidebarTab]);
+  const richHeadings = useEditorStore((state) => open && state.sidebarTab === 'outline' && state.mode === 'rich' ? state.richMetrics?.headings : undefined);
+  const content = useEditorStore((state) => open && state.sidebarTab === 'outline' && (state.mode === 'source' || !state.richMetrics) ? state.content : '');
+  const headings = useMemo(() => richHeadings ?? (open && sidebarTab === 'outline' ? extractHeadings(content) : []), [richHeadings, open, content, sidebarTab]);
   const workspaceName = workspace?.split(/[/\\]/).filter(Boolean).at(-1) ?? '未打开文件夹';
   return <div className="sidebar-shell" data-open={open} inert={!open} aria-hidden={!open}>
   <aside className="sidebar" aria-label="文档导航">

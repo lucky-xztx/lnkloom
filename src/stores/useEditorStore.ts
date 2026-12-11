@@ -3,6 +3,7 @@ import { desktop, isDesktop, welcome } from '../bridge/tauri';
 import type { FileNode } from '../types/document';
 import type { EditorMode } from '../types/settings';
 import { formatForSave } from '../utils/markdown';
+import type { RichMetrics } from '../utils/docMetrics';
 import { extractDraftImageTokens, replaceImageDestinations, richTextSupported } from '../utils/markdownCodec';
 import { promoteCachedImagePreviews } from '../utils/imageCache';
 import { useSettingsStore } from './useSettingsStore';
@@ -20,6 +21,7 @@ interface EditorState {
   workspace: string | null;
   tree: FileNode[];
   sidebarTab: SidebarTab;
+  richMetrics: RichMetrics | null;
   busy: boolean;
   notice: string | null;
   initialize: (settingsReady?: Promise<void>) => Promise<void>;
@@ -27,6 +29,7 @@ interface EditorState {
   registerRichSerializer: (serialize: (() => string) | null, replaceSources?: (mapping: Record<string, string>) => void) => void;
   flushRichContent: () => string;
   markDirty: () => void;
+  setRichMetrics: (metrics: RichMetrics) => void;
   showNotice: (notice: string) => void;
   setMode: (mode: EditorMode) => void;
   setSidebarTab: (tab: SidebarTab) => void;
@@ -41,7 +44,7 @@ function replacement(path: string | null, content: string, documentId: number) {
   const preferred = useSettingsStore.getState().settings.defaultMode;
   const fallback = preferred === 'rich' && !richTextSupported(content);
   return { path, content, savedContent: content, dirty: false, mode: fallback ? 'source' as const : preferred,
-    documentId: documentId + 1, notice: fallback ? unsupportedNotice : null };
+    documentId: documentId + 1, richMetrics: null, notice: fallback ? unsupportedNotice : null };
 }
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -53,7 +56,7 @@ let replaceRichSources: ((mapping: Record<string, string>) => void) | undefined;
 
 export const useEditorStore = create<EditorState>((set, get) => ({
   path: null, content: welcome, savedContent: welcome, dirty: false, mode: 'rich', documentId: 0,
-  workspace: null, tree: [], sidebarTab: 'files', busy: false, notice: null,
+  workspace: null, tree: [], sidebarTab: 'files', richMetrics: null, busy: false, notice: null,
   async initialize(settingsReady) {
     const id = get().documentId;
     try {
@@ -77,6 +80,14 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     pendingRichContent = true;
     if (!get().dirty) set({ dirty: true });
   },
+  setRichMetrics(metrics) {
+    const prior = get().richMetrics;
+    const sameHeadings = prior && prior.headings.length === metrics.headings.length &&
+      metrics.headings.every((heading, i) => heading === prior.headings[i]);
+    if (!sameHeadings || prior.wordCount !== metrics.wordCount) {
+      set({ richMetrics: sameHeadings ? { wordCount: metrics.wordCount, headings: prior.headings } : metrics });
+    }
+  },
   flushRichContent() {
     if (get().mode !== 'rich' || !pendingRichContent || !richContentGetter) return get().content;
     const content = richContentGetter();
@@ -92,7 +103,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       set({ notice: unsupportedNotice });
       return;
     }
-    set({ mode, notice: null });
+    set({ mode, richMetrics: null, notice: null });
   },
   setSidebarTab(sidebarTab) { set({ sidebarTab }); },
   clearNotice() { set({ notice: null }); },

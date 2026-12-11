@@ -337,6 +337,13 @@ input[type="checkbox"] { accent-color: var(--ink-accent-ink); }
   :root[data-theme='liquid-glass'] .searchable-trigger:focus-within { box-shadow: var(--ink-liquid-rim), 0 0 0 1px var(--ink-accent-ink); }
 }
 
+.sidebar, .app-header, .status-bar, .editor-scroll { contain: layout style; }
+@media (max-width: 600px) {
+  .sidebar-shell { --sidebar-size: min(var(--ink-sidebar-width), 38vw); }
+  .sidebar-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sidebar-tabs button { gap: 4px; padding-inline: 2px; white-space: nowrap; }
+}
+
 /* Short, discrete transitions only; never animate the editor canvas behind typing. */
 .ink-panel-in, .notice { animation: ink-panel-in var(--ink-duration) var(--ink-ease); }
 .settings-modal[open] { animation: ink-dialog-in var(--ink-duration-slow) var(--ink-ease-slow) both; }

@@ -19,8 +19,8 @@ function useAutoSave() {
     function schedule() {
       window.clearTimeout(timer);
       const { autoSave, autoSaveDelayMs } = useSettingsStore.getState().settings;
-      const { path, dirty, busy, notice } = useEditorStore.getState();
-      if (autoSave && path && dirty && !busy && !notice) {
+      const { path, dirty, busy, notice, mode } = useEditorStore.getState();
+      if (mode === 'source' && autoSave && path && dirty && !busy && !notice) {
         timer = window.setTimeout(() => void useEditorStore.getState().save(true), autoSaveDelayMs);
       }
     }
@@ -47,12 +47,14 @@ export default function App() {
   useEffect(() => {
     void useEditorStore.getState().initialize(useSettingsStore.getState().load());
     function beforeUnload(event: BeforeUnloadEvent) {
+      useEditorStore.getState().flushRichContent();
       if (!useEditorStore.getState().dirty) return;
       event.preventDefault();
       event.returnValue = '';
     }
     window.addEventListener('beforeunload', beforeUnload);
     const closeListener = isDesktop ? getCurrentWindow().onCloseRequested((event) => {
+      useEditorStore.getState().flushRichContent();
       if (useEditorStore.getState().dirty && !window.confirm('当前文档尚未保存，确定退出吗？')) event.preventDefault();
     }).catch(() => undefined) : null;
     return () => {

@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { desktop } from '../bridge/tauri';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { defaultSettings } from '../types/settings';
 
@@ -7,7 +8,33 @@ beforeEach(async () => {
   await useSettingsStore.getState().load();
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('设置状态', () => {
+  it('连续滑块变化仅写入已经在途的快照和最后一个值', async () => {
+    let release!: () => void;
+    const original = desktop.putSettings;
+    const write = vi.spyOn(desktop, 'putSettings').mockImplementationOnce((settings) =>
+      new Promise<void>((resolve) => { release = () => { void original(settings).then(resolve); }; }));
+    const { update } = useSettingsStore.getState();
+    const jobs = [update({ fontSize: 18 }), update({ fontSize: 19 }), update({ fontSize: 20 }), update({ fontSize: 21 })];
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.style.getPropertyValue('--ink-font-size')).toBe('21px');
+    release();
+    await Promise.all(jobs);
+    expect(write.mock.calls.map(([settings]) => settings.fontSize)).toEqual([18, 21]);
+    expect((await desktop.getSettings()).fontSize).toBe(21);
+  });
+
+  it('只改字号时不重写主题和自定义 CSS 节点', async () => {
+    const { update } = useSettingsStore.getState();
+    await update({ customCss: ':root { --ink-border: rebeccapurple; }' });
+    const node = document.querySelector('#inkloom-custom-css')?.firstChild;
+    const writeVariable = vi.spyOn(document.documentElement.style, 'setProperty');
+    await update({ fontSize: 21 });
+    expect(document.querySelector('#inkloom-custom-css')?.firstChild).toBe(node);
+    expect(writeVariable.mock.calls).toEqual([['--ink-font-size', '21px']]);
+  });
   it('系统字体使用平台回退，已选字体按完整族名引用', async () => {
     const style = document.documentElement.style;
     expect(style.getPropertyValue('--ink-font-family')).toBe('system-ui, sans-serif');

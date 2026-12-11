@@ -83,6 +83,26 @@ describe('选择器模糊搜索', () => {
     expect(change).toHaveBeenCalledWith('local-lang');
   });
 
+  it('500 项只挂载视口附近和活跃项，键盘可越过窗口并选择', () => {
+    const fonts = Array.from({ length: 500 }, (_, i) => ({ value: `font-${i}`, label: `Font ${i}`, fontPreview: `Font ${i}` }));
+    const changed = vi.fn();
+    render(<SearchableSelect value="font-0" options={fonts} ariaLabel="长字体列表" onChange={changed} />);
+    const input = screen.getByRole('combobox', { name: '长字体列表' });
+    fireEvent.click(input);
+    expect(screen.getAllByRole('option').length).toBeLessThan(30);
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    const last = screen.getByRole('option', { name: 'Font 499' });
+    expect(last.getAttribute('aria-setsize')).toBe('500');
+    expect(last.getAttribute('aria-posinset')).toBe('500');
+    expect(input.getAttribute('aria-activedescendant')).toBe(last.id);
+    expect(screen.getByRole('listbox').scrollTop).toBeGreaterThan(10_000);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(changed).toHaveBeenLastCalledWith('font-499');
+    fireEvent.click(input);
+    fireEvent.change(input, { target: { value: 'Ｆｏｎｔ ４５６' } });
+    expect(input.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Font 456' }).id);
+  });
+
   it('把设置里的弹层挂在当前 dialog 内', () => {
     render(<dialog open aria-label="写作设置"><SearchableSelect value="" options={options} ariaLabel="语言" onChange={() => {}} /></dialog>);
     open();

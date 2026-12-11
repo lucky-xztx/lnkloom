@@ -9,8 +9,9 @@ import { SearchableSelect, type SelectOption } from '../ui/SearchableSelect';
 export function StatusBar({ onSettings }: { onSettings: () => void }) {
   const { path, dirty, mode, setMode } = useEditorStore(useShallow(({ path, dirty, mode, setMode }) => ({ path, dirty, mode, setMode })));
   const { theme, themes, update } = useSettingsStore(useShallow(({ settings, themes, update }) => ({ theme: settings.theme, themes, update })));
-  const content = useDeferredValue(useEditorStore((state) => state.content));
-  const words = useMemo(() => countWords(content), [content]);
+  const richWords = useEditorStore((state) => state.mode === 'rich' ? state.richMetrics?.wordCount : undefined);
+  const content = useDeferredValue(useEditorStore((state) => state.mode === 'rich' && state.richMetrics ? '' : state.content));
+  const words = useMemo(() => richWords ?? countWords(content), [richWords, content]);
   const themeOptions = useMemo(() => {
     const options: SelectOption[] = themes.map((item) => ({ value: item.id, label: item.name, swatch: item.previewAccent }));
     if (!options.some((option) => option.value === theme)) options.unshift({ value: theme, label: '主题不可用' });

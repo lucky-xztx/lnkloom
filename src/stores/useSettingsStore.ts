@@ -18,7 +18,18 @@ interface SettingsState {
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 let renderRevision = 0;
-let writeQueue: Promise<void> = Promise.resolve();
+let appliedTheme: string | undefined;
+let appliedCss: string | undefined;
+let themeLoad: Promise<void> | null = null;
+interface WriteJob {
+  run: () => Promise<void>;
+  promise: Promise<void>;
+  resolve: () => void;
+  reject: (error: unknown) => void;
+  merge: boolean;
+}
+const pendingWrites: WriteJob[] = [];
+let writing = false;
 let settingsLoadFailed = false;
 let fontLoad: Promise<void> | null = null;
 
@@ -29,48 +40,80 @@ function styleElement(id: string, css: string): void {
     style.id = id;
     document.head.append(style);
   }
-  style.textContent = css;
+  if (style.textContent !== css) style.textContent = css;
 }
 
 export async function applySettings(settings: AppSettings): Promise<void> {
-  const revision = ++renderRevision;
   const root = document.documentElement;
   const theme = normalizeThemeId(settings.theme);
-  if (root.dataset.theme !== theme) root.dataset.theme = theme;
-  try { localStorage.setItem('inkloom.startup.theme', theme); } catch { /* startup hint is optional */ }
-  applyMotionSettings(normalizeFrameRateLimit(settings.frameRateLimit));
-  root.style.setProperty('--ink-font-family', resolveProseFont(settings.fontFamily));
-  root.style.setProperty('--ink-code-font', resolveCodeFont(settings.codeFontFamily));
-  root.dataset.codeStyle = settings.codeBlockStyle;
-  root.dataset.codeLines = String(settings.codeBlockLineNumbers);
-  root.style.setProperty('--ink-font-size', `${settings.fontSize}px`);
-  root.style.setProperty('--ink-line-height', String(settings.lineHeight));
-  root.style.setProperty('--ink-content-max-width', `${settings.contentMaxWidth}px`);
-  root.style.setProperty('--ink-sidebar-width', `${settings.sidebarWidth}px`);
-  root.style.setProperty('--ink-tab-size', String(settings.tabSize));
-  styleElement('inkloom-theme-css', '');
-  styleElement('inkloom-custom-css', settings.customCss);
-  try {
-    if (settings.theme.startsWith('custom:')) {
-      const css = await desktop.getThemeCss(settings.theme);
-      if (revision === renderRevision) styleElement('inkloom-theme-css', css);
-    }
-  } catch (error) {
-    if (revision === renderRevision) throw error;
-  } finally {
-    if (revision === renderRevision && isDesktop) {
-      const preset = useSettingsStore.getState().themes.find((preset) => preset.id === theme && preset.builtin);
-      // Custom CSS may declare its own scheme; its discovery metadata has no reliable mode.
-      const scheme = preset?.mode ?? (getComputedStyle(root).colorScheme.split(/\s+/)[0] === 'dark' ? 'dark' : 'light');
-      void windowActions.setTheme(scheme).catch(() => {});
-    }
+  const themeChanged = appliedTheme !== theme;
+  const cssChanged = appliedCss !== settings.customCss;
+  if (themeChanged) {
+    appliedTheme = theme;
+    root.dataset.theme = theme;
+    try { localStorage.setItem('inkloom.startup.theme', theme); } catch { /* startup hint is optional */ }
+    styleElement('inkloom-theme-css', '');
   }
+  if (cssChanged) {
+    appliedCss = settings.customCss;
+    styleElement('inkloom-custom-css', settings.customCss);
+  }
+  const motion = normalizeFrameRateLimit(settings.frameRateLimit);
+  if (root.dataset.motion !== motion) applyMotionSettings(motion);
+  const variables = {
+    '--ink-font-family': resolveProseFont(settings.fontFamily), '--ink-code-font': resolveCodeFont(settings.codeFontFamily),
+    '--ink-font-size': `${settings.fontSize}px`, '--ink-line-height': String(settings.lineHeight),
+    '--ink-content-max-width': `${settings.contentMaxWidth}px`, '--ink-sidebar-width': `${settings.sidebarWidth}px`,
+    '--ink-tab-size': String(settings.tabSize),
+  };
+  for (const [name, value] of Object.entries(variables)) if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value);
+  if (root.dataset.codeStyle !== settings.codeBlockStyle) root.dataset.codeStyle = settings.codeBlockStyle;
+  const lines = String(settings.codeBlockLineNumbers);
+  if (root.dataset.codeLines !== lines) root.dataset.codeLines = lines;
+
+  function syncNativeTheme() {
+    if (!isDesktop) return;
+    const preset = useSettingsStore.getState().themes.find((item) => item.id === theme && item.builtin);
+    // The effective scheme of user CSS comes from the final cascade, not its metadata.
+    const scheme = preset?.mode ?? (getComputedStyle(root).colorScheme?.split(/\s+/)[0] === 'dark' ? 'dark' : 'light');
+    void windowActions.setTheme(scheme).catch(() => {});
+  }
+  if (themeChanged) {
+    const revision = ++renderRevision;
+    themeLoad = null;
+    if (theme.startsWith('custom:')) {
+      themeLoad = desktop.getThemeCss(theme).then((css) => {
+        if (revision === renderRevision) styleElement('inkloom-theme-css', css);
+      }).catch((error: unknown) => {
+        if (revision === renderRevision) { appliedTheme = undefined; throw error; }
+      }).finally(() => {
+        if (revision === renderRevision) { themeLoad = null; syncNativeTheme(); }
+      });
+    } else syncNativeTheme();
+  } else if (cssChanged && !themeLoad) syncNativeTheme();
+  if (themeLoad) await themeLoad;
 }
 
-function persist(task: () => Promise<void>): Promise<void> {
-  const pending = writeQueue.then(task);
-  writeQueue = pending.catch(() => {});
-  return pending;
+// Coalesce only adjacent updates; a reset is an ordering barrier.
+function persist(run: () => Promise<void>, merge = false): Promise<void> {
+  const tail = pendingWrites.at(-1);
+  if (merge && tail?.merge) { tail.run = run; return tail.promise; }
+  let resolve!: () => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<void>((done, failed) => { resolve = done; reject = failed; });
+  pendingWrites.push({ run, promise, resolve, reject, merge });
+  if (!writing) void drainWrites();
+  return promise;
+}
+
+async function drainWrites() {
+  writing = true;
+  while (pendingWrites.length) {
+    const job = pendingWrites.shift()!;
+    try { await job.run(); job.resolve(); }
+    catch (error) { job.reject(error); }
+  }
+  writing = false;
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
@@ -116,7 +159,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         set({ error: '设置文件无法读入。修改仅在本次会话生效，恢复默认可重新启用保存。' });
         return;
       }
-      await Promise.all([render, persist(() => desktop.putSettings(settings))]);
+      await Promise.all([render, persist(() => desktop.putSettings(settings), true)]);
       if (get().settings === settings) set({ error: null });
     } catch (error) {
       if (get().settings === settings) set({ error: errorMessage(error) });

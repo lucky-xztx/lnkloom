@@ -25,10 +25,30 @@ const languageOptions: SelectOption[] = [{ value: '', label: '纯文本', keywor
   ...CODE_LANGUAGES.map(([value, label]) => ({ value, label, keywords: aliases[value] }))];
 const validFenceLabel = (value: string) => value.length <= 64 && /^[\w+.#:/-]+$/.test(value);
 
+function countLines(text: string) {
+  let lines = 1;
+  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) lines++;
+  return lines;
+}
+
+const lineLabels = new Map<number, string>();
+function getLineNumbers(lines: number): string {
+  const existing = lineLabels.get(lines);
+  if (existing) return existing;
+  let text = '1';
+  for (let i = 2; i <= lines; i++) text += `\n${i}`;
+  if (lines <= 4096) {
+    if (lineLabels.size >= 64) lineLabels.delete(lineLabels.keys().next().value!);
+    lineLabels.set(lines, text);
+  }
+  return text;
+}
+
 export function CodeBlockView({ node, updateAttributes }: NodeViewProps) {
   const language = typeof node.attrs.language === 'string' ? node.attrs.language : '';
   const text = node.textContent;
-  const lineNumbers = useMemo(() => text.split('\n').map((_, index) => index + 1).join('\n'), [text]);
+  const lines = useMemo(() => countLines(text), [text]);
+  const lineNumbers = useMemo(() => getLineNumbers(lines), [lines]);
   const [copyState, setCopyState] = useState<'idle' | 'done' | 'error'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mounted = useRef(true);
