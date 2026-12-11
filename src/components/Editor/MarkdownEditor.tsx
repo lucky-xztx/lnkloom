@@ -61,7 +61,8 @@ const codeBlock = CodeBlockLowlight.extend({
 });
 
 const extensions = [
-  StarterKit.configure({ codeBlock: false, underline: false, link: { openOnClick: false, autolink: false, linkOnPaste: false } }),
+  // Do not append an empty paragraph when merely focusing a code-block toolbar.
+  StarterKit.configure({ codeBlock: false, underline: false, trailingNode: false, link: { openOnClick: false, autolink: false, linkOnPaste: false } }),
   Placeholder.configure({ placeholder: '写下第一句话…' }),
   TaskList, TaskItem.configure({ nested: true }), Typography, Underline, writingShortcuts, codeBlock,
   Highlight.extend({

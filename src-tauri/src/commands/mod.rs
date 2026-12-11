@@ -1,4 +1,5 @@
 pub mod file_commands;
+pub mod font_commands;
 pub mod settings_commands;
 pub mod theme_commands;
 

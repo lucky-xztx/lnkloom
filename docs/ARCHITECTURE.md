@@ -31,6 +31,12 @@ flowchart LR
 
 设置按任务分组，`Controls.tsx` 只集中开关、滑块和分段选择的显示与键盘语义；设置组件仍直接调用现有持久化入口，不引入新的状态层。
 
+## 本机字体与可搜索选择器
+
+`font_service` 通过 `fontdb` 枚举本机字体族，按名称去重，只向前端返回族名和是否等宽，不返回文件或字体内容。设置页按需调用 Rust 命令，`spawn_blocking` 隔离文件读取，`OnceLock` 缓存到本次进程结束。系统新增字体后可重启刷新列表；旧自定义字体设置继续生效。
+
+代码语言、主题与字体共用 `SearchableSelect`，本地按名称和别名排序匹配，不使用网络，也不引入新的状态层。普通弹层挂在 `document.body` 以避开编辑区裁剪；设置里的弹层挂载在当前 `<dialog>` 内，保持在同一顶层和焦点区域。
+
 ## 右键菜单与启动
 
 `EditorContextMenu` 紧邻编辑器，负责菜单数据、定位和键盘导航；富文本格式通过 Tiptap 命令执行，源码格式直接写入 Markdown。处理剪贴板时遵循系统权限，访问失败时提示使用系统快捷键。格式分组参考 [Typora Markdown 参考](https://support.typora.io/Markdown-Reference/) 和 [快捷键说明](https://support.typora.io/Shortcut-Keys/)。

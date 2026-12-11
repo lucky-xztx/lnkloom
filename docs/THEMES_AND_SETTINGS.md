@@ -17,7 +17,7 @@
 
 毛玻璃主题仅在窗口内模拟玻璃质感，不启用系统原生窗体材质；正文保持稳定底色。`canvas-bg`、`glass-bg`、`glass-border`、`glass-highlight` 和 `blur` 用于调整材质效果。系统请求降低透明度或 WebView 不支持背景模糊时，界面使用实色表面。旧配置显式选择过的主题继续生效；可在状态栏快速切换，或进「写作设置 → 主题与外观」。
 
-「字体与排版」提供现代无衬线、书卷衬线与极客等宽三个正文字体预设，也可编辑正文和代码的 CSS 字体栈。系统未安装某款字体时会使用下一项，不联网下载字体。
+在「字体与排版」选择正文字体，在「代码块 → 代码显示」选择代码字体。默认分别跟随系统界面字体和系统等宽字体；桌面版可输入中文、英文或部分字母搜索本机字体。字体只在打开相关设置时读取，不联网、不下载字体。浏览器预览只提供示例，不代表本机已安装列表。
 
 ## 自定义主题
 
@@ -35,7 +35,7 @@
 
 ## 代码块
 
-在所见即所得模式中，通过代码块顶部的下拉框选择语言，语言会保存为 Markdown 围栏标签。一键复制只复制代码文本。普通单一标签即使未登记在语言列表中，也会保留并以纯文本显示；围栏带额外参数时建议在源码模式编辑。
+在所见即所得模式中，打开代码块顶部的语言菜单，输入 `py`、`ts`、`rs`、`dkf` 等缩写或部分字母，用方向键和回车选择语言，语言会保存为 Markdown 围栏标签。一键复制只复制代码文本。普通单一标签即使未登记在语言列表中，也会保留并以纯文本显示；围栏带额外参数时建议在源码模式编辑。
 
 在「写作设置 → 代码块」选择样式：`macos`（macOS 窗口，默认）、`minimal`（极简现代）、`github`（GitHub 文档）或 `terminal`（深色终端）。行号与代码字体可以单独设置。样式和行号只影响显示，不写进 Markdown。
 
@@ -44,9 +44,10 @@
 | 分类 | 字段与默认值 |
 | --- | --- |
 | 外观 | `theme: "apple-glass"`、`customCss: ""`、`showSidebar: true`、`sidebarWidth: 252`、`showStatusBar: true` |
-| 排版 | `fontFamily`（优先 SF Pro Text、Segoe UI Variable Text、苹方、微软雅黑）、`codeFontFamily`（优先 JetBrains Mono、Cascadia Code、SF Mono）、`fontSize: 17`、`lineHeight: 1.75`、`contentMaxWidth: 780` |
+| 排版 | `fontSize: 17`、`lineHeight: 1.75`、`contentMaxWidth: 780` |
 | 写作 | `defaultMode: "rich"`（或 `source`）、`autoSave: false`、`autoSaveDelayMs: 800`、`spellCheck: false`、`typewriterMode: false`、`focusMode: false`、`tabSize: 2`、`lineEnding: "preserve"`（或 `lf`/`crlf`） |
+| 字体 | `fontFamily: "system"`、`codeFontFamily: "system"`，也可储存系统字体名称 |
 | 代码块 | `codeBlockStyle: "macos"`、`codeBlockLineNumbers: true` |
 | 图片（预留，M4 接入） | `imageInsertStrategy: "relative"`、`assetsFolderName: "assets"` |
 
-配置首次使用默认值；读取旧配置时对缺失字段补默认值，不要求用户手动添加新字段。无效 JSON 不会自动覆盖，可以在设置中主动恢复默认值。当前仅保证已知字段，下游版本新增属性不会由旧版本保留。自动保存默认关闭；启用后只保存已有路径的文档，首次保存仍由用户选择位置。
+旧版本的默认字体栈会迁移为 `system`，已有自定义设置保留。配置首次使用默认值；读取旧配置时对缺失字段补默认值，不要求用户手动添加新字段。无效 JSON 不会自动覆盖，可以在设置中主动恢复默认值。当前仅保证已知字段，下游版本新增属性不会由旧版本保留。自动保存默认关闭；启用后只保存已有路径的文档，首次保存仍由用户选择位置。

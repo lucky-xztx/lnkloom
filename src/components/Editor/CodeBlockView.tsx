@@ -1,6 +1,7 @@
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { Check, Copy } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { SearchableSelect, type SelectOption } from '../ui/SearchableSelect';
 
 // Keys match lowlight's common grammars, plus the registered Dockerfile grammar and useful aliases.
 export const CODE_LANGUAGES = [
@@ -13,6 +14,16 @@ export const CODE_LANGUAGES = [
   ['toml', 'TOML'], ['typescript', 'TypeScript'], ['vbnet', 'VB.NET'], ['wasm', 'WebAssembly'],
   ['xml', 'XML'], ['yaml', 'YAML'], ['arduino', 'Arduino'], ['python-repl', 'Python（会话）'],
 ] as const;
+
+const aliases: Record<string, string[]> = {
+  python: ['py', 'py3'], typescript: ['ts', 'tsx'], javascript: ['js', 'jsx', 'node'], rust: ['rs', 'cargo'],
+  bash: ['sh', 'zsh', 'shell'], markdown: ['md'], yaml: ['yml'], cpp: ['c++', 'cc', 'cxx'],
+  csharp: ['c#', 'cs', 'dotnet'], dockerfile: ['docker'], ruby: ['rb'], kotlin: ['kt'], objectivec: ['objc'],
+  vbnet: ['vb', 'visual basic'], wasm: ['wat', 'webassembly'], plaintext: ['text', 'txt', 'plain'],
+};
+const languageOptions: SelectOption[] = [{ value: '', label: '纯文本', keywords: aliases.plaintext },
+  ...CODE_LANGUAGES.map(([value, label]) => ({ value, label, keywords: aliases[value] }))];
+const validFenceLabel = (value: string) => value.length <= 64 && /^[\w+.#:/-]+$/.test(value);
 
 export function CodeBlockView({ node, updateAttributes }: NodeViewProps) {
   const language = typeof node.attrs.language === 'string' ? node.attrs.language : '';
@@ -35,19 +46,14 @@ export function CodeBlockView({ node, updateAttributes }: NodeViewProps) {
     timer.current = setTimeout(() => setCopyState('idle'), 1700);
   }
 
-  const plain = !language || language === 'plaintext';
-  const known = CODE_LANGUAGES.some(([id]) => id === language);
+  const options = useMemo(() => languageOptions.some((option) => option.value === language) ? languageOptions
+    : [...languageOptions, { value: language, label: language === 'plaintext' ? '纯文本（原文件标签）' : language, hint: '原文件标签' }], [language]);
   return <NodeViewWrapper className="code-block">
     <div className="code-block-tools" contentEditable={false} onContextMenu={(event) => event.stopPropagation()}>
       <div className="code-block-dots" aria-hidden="true"><i /><i /><i /></div>
-      <label className="code-language">
-        <span className="sr-only">代码块语言</span>
-        <select value={language} onChange={(event) => updateAttributes({ language: event.currentTarget.value || null })}>
-          <option value={language === 'plaintext' ? 'plaintext' : ''}>纯文本</option>
-          {!plain && !known && <option value={language}>{language}（文件原值）</option>}
-          {CODE_LANGUAGES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-        </select>
-      </label>
+      <SearchableSelect compact className="code-language" ariaLabel="代码块语言" value={language} options={options}
+        searchPlaceholder="搜索语言，如 py、ts、rs…" allowCustom canUseCustom={validFenceLabel}
+        onChange={(chosen) => updateAttributes({ language: chosen || null })} />
       <button type="button" className="code-copy" onClick={() => void copy()} aria-label="复制代码">
         {copyState === 'done' ? <Check size={13} /> : <Copy size={13} />}
         <span role="status">{copyState === 'done' ? '已复制' : copyState === 'error' ? '复制失败' : '复制'}</span>

@@ -2,7 +2,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { DocumentPayload, FileNode } from '../types/document';
-import { defaultSettings, type AppSettings } from '../types/settings';
+import { defaultSettings, type AppSettings, type SystemFont } from '../types/settings';
 import { builtinThemes, type ThemeMeta } from '../types/theme';
 
 const settingsKey = 'inkloom.preview.settings';
@@ -53,7 +53,18 @@ print(message)
 \`\`\`
 `;
 
+const previewFonts: SystemFont[] = [
+  { name: 'Arial', monospace: false }, { name: 'Consolas', monospace: true },
+  { name: 'Cascadia Code', monospace: true }, { name: 'Menlo', monospace: true },
+  { name: 'Microsoft YaHei UI', monospace: false }, { name: 'PingFang SC', monospace: false },
+  { name: 'Segoe UI', monospace: false }, { name: '宋体', monospace: false },
+  { name: '微软雅黑', monospace: false }, { name: '苹方', monospace: false },
+];
+
 export const desktop = {
+  async getSystemFonts(): Promise<SystemFont[]> {
+    return isDesktop ? invoke('get_system_fonts') : previewFonts;
+  },
   async initialDocument(): Promise<DocumentPayload | null> {
     if (isDesktop) return null;
     const content = localStorage.getItem(draftKey);

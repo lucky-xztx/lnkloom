@@ -40,6 +40,8 @@ mod tests {
         let settings = load_settings(dir.path()).unwrap();
         assert_eq!(settings, AppSettings::default());
         assert_eq!(settings.theme, "apple-glass");
+        assert_eq!(settings.font_family, "system");
+        assert_eq!(settings.code_font_family, "system");
     }
 
     #[test]
@@ -85,6 +87,26 @@ mod tests {
         let settings = load_settings(dir.path()).unwrap();
         assert_eq!(settings.code_block_style, "macos");
         assert!(!settings.code_block_line_numbers);
+    }
+
+    #[test]
+    fn migrates_only_exact_legacy_default_font_stacks() {
+        use crate::models::settings::{LEGACY_CODE_FONT, LEGACY_PROSE_FONT};
+        let dir = tempdir().unwrap();
+        let path = dir.path().join(SETTINGS_FILENAME);
+        fs::write(&path, serde_json::json!({"fontFamily": LEGACY_PROSE_FONT, "codeFontFamily": LEGACY_CODE_FONT}).to_string()).unwrap();
+        let settings = load_settings(dir.path()).unwrap();
+        assert_eq!(settings.font_family, "system");
+        assert_eq!(settings.code_font_family, "system");
+        fs::write(
+            &path,
+            serde_json::json!({"fontFamily": "雪松明朝", "codeFontFamily": "Consolas, monospace"})
+                .to_string(),
+        )
+        .unwrap();
+        let settings = load_settings(dir.path()).unwrap();
+        assert_eq!(settings.font_family, "雪松明朝");
+        assert_eq!(settings.code_font_family, "Consolas, monospace");
     }
 
     #[test]

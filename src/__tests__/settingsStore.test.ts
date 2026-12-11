@@ -8,6 +8,25 @@ beforeEach(async () => {
 });
 
 describe('设置状态', () => {
+  it('系统字体使用平台回退，已选字体按完整族名引用', async () => {
+    const style = document.documentElement.style;
+    expect(style.getPropertyValue('--ink-font-family')).toBe('system-ui, sans-serif');
+    expect(style.getPropertyValue('--ink-code-font')).toBe('ui-monospace, monospace');
+    await useSettingsStore.getState().update({ fontFamily: '微软雅黑', codeFontFamily: 'Cascadia Code' });
+    expect(style.getPropertyValue('--ink-font-family')).toBe('"微软雅黑", system-ui, sans-serif');
+    expect(style.getPropertyValue('--ink-code-font')).toBe('"Cascadia Code", ui-monospace, monospace');
+  });
+
+  it('只迁移旧默认字体，不覆盖用户的自定义 CSS 字体栈', async () => {
+    localStorage.setItem('inkloom.preview.settings', JSON.stringify({
+      fontFamily: '"SF Pro Text", "Segoe UI Variable Text", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif',
+      codeFontFamily: 'Consolas, monospace',
+    }));
+    await useSettingsStore.getState().load();
+    expect(useSettingsStore.getState().settings.fontFamily).toBe('system');
+    expect(useSettingsStore.getState().settings.codeFontFamily).toBe('Consolas, monospace');
+    expect(document.documentElement.style.getPropertyValue('--ink-code-font')).toBe('Consolas, monospace');
+  });
   it('即时切换代码块外观和行号，并写入预览配置', async () => {
     expect(document.documentElement.dataset.codeStyle).toBe('macos');
     expect(document.documentElement.dataset.codeLines).toBe('true');

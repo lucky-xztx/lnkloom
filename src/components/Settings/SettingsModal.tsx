@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Check, CodeXml, Palette, PenLine, SlidersHorizontal, Type, X } from 'lucide-react';
 import { isDesktop } from '../../bridge/tauri';
 import { useSettingsStore } from '../../stores/useSettingsStore';
-import { defaultSettings, type CodeBlockStyle, type EditorMode, type LineEnding } from '../../types/settings';
+import { resolveCodeFont, resolveProseFont, type CodeBlockStyle, type EditorMode, type LineEnding, type SystemFont } from '../../types/settings';
+import { SearchableSelect, type SelectOption } from '../ui/SearchableSelect';
 import { RangeSlider, SegmentedControl, ToggleSwitch } from '../ui/Controls';
 
 const categories = [
@@ -12,11 +13,19 @@ const categories = [
   { id: 'writing', label: '编辑器行为', intro: '配置打开、保存和写作辅助。', icon: PenLine },
   { id: 'css', label: '自定义 CSS', intro: '为当前主题叠加一层自己的样式。', icon: SlidersHorizontal },
 ] as const;
-const fonts = [
-  { value: defaultSettings.fontFamily, label: '现代无衬线' },
-  { value: '"Songti SC", "SimSun", Georgia, serif', label: '书卷衬线' },
-  { value: defaultSettings.codeFontFamily, label: '极客等宽' },
-];
+function fontChoices(fonts: SystemFont[] | null, current: string, monospace: boolean): SelectOption[] {
+  const families = monospace ? [...(fonts ?? [])].sort((a, b) => Number(b.monospace) - Number(a.monospace)) : fonts ?? [];
+  const options: SelectOption[] = [{ value: 'system', label: monospace ? '跟随系统等宽' : '跟随系统', keywords: ['默认', '系统', 'system'] }];
+  for (const font of families) {
+    if (font.name === 'system') continue;
+    options.push({ value: font.name, label: font.name, hint: monospace && font.monospace ? '等宽' : undefined,
+      fontPreview: (monospace ? resolveCodeFont : resolveProseFont)(font.name) });
+  }
+  if (!options.some((option) => option.value === current)) {
+    options.splice(1, 0, { value: current, label: current.includes(',') ? '保留已有自定义字体' : current, hint: '当前设置', keywords: [current] });
+  }
+  return options;
+}
 const modes: { value: EditorMode; label: string }[] = [{ value: 'rich', label: '所见即所得' }, { value: 'source', label: '源码' }];
 const endings: { value: LineEnding; label: string }[] = [{ value: 'preserve', label: '跟随原文' }, { value: 'lf', label: 'LF' }, { value: 'crlf', label: 'CRLF' }];
 const codeStyles: { id: CodeBlockStyle; name: string; note: string }[] = [
@@ -33,21 +42,29 @@ function Card({ title, description, children }: { title: string; description?: s
   </section>;
 }
 
-function TextSetting({ title, description, value, onChange }: { title: string; description: string; value: string; onChange: (value: string) => void }) {
-  return <label className="setting-row text-setting">
+function FontSetting({ title, description, value, options, onChange }: {
+  title: string; description: string; value: string; options: SelectOption[]; onChange: (value: string) => void;
+}) {
+  return <div className="setting-row font-setting">
     <span className="control-caption"><span>{title}</span><small>{description}</small></span>
-    <input aria-label={title} value={value} onChange={(event) => onChange(event.currentTarget.value)} />
-  </label>;
+    <SearchableSelect className="font-select" ariaLabel={title} value={value} options={options}
+      onChange={onChange} searchPlaceholder="搜索字体名称…" />
+  </div>;
 }
 
 export function SettingsModal({ onClose }: { onClose: () => void }) {
-  const { settings, themes, update, reset, error } = useSettingsStore();
+  const { settings, themes, systemFonts, fontError, loadSystemFonts, update, reset, error } = useSettingsStore();
   const [category, setCategory] = useState<(typeof categories)[number]['id']>('appearance');
   const ref = useRef<HTMLDialogElement>(null);
   const pane = useRef<HTMLElement>(null);
   const active = categories.find(({ id }) => id === category) ?? categories[0];
-  const fontOptions = fonts.some(({ value }) => value === settings.fontFamily) ? fonts : [...fonts, { value: settings.fontFamily, label: '自定义' }];
+  const proseFonts = useMemo(() => fontChoices(systemFonts, settings.fontFamily, false), [systemFonts, settings.fontFamily]);
+  const codeFonts = useMemo(() => fontChoices(systemFonts, settings.codeFontFamily, true), [systemFonts, settings.codeFontFamily]);
+  const fontStatus = fontError ? '暂时无法读取本机字体，仍可跟随系统。'
+    : systemFonts === null ? '正在读取字体…' : !isDesktop ? '浏览器预览仅提供示例字体。'
+      : systemFonts.length === 0 ? '没有读取到本机字体，仍可跟随系统。' : null;
   useEffect(() => { const dialog = ref.current; dialog?.showModal(); return () => dialog?.close(); }, []);
+  useEffect(() => { if (category === 'layout' || category === 'code') void loadSystemFonts(); }, [category, loadSystemFonts]);
 
   return <dialog ref={ref} className="settings-modal" aria-labelledby="settings-heading"
     onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -84,8 +101,8 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             </Card>
           </>}
           {category === 'layout' && <Card title="正文排版">
-            <SegmentedControl title="字体预设" description="选择一组适合阅读的本机字体。" items={fontOptions} value={settings.fontFamily} onChange={(fontFamily) => void update({ fontFamily })} />
-            <TextSetting title="正文 CSS 字体栈" description="优先使用排在前面的已安装字体。" value={settings.fontFamily} onChange={(fontFamily) => void update({ fontFamily })} />
+            <FontSetting title="正文字体" description={fontStatus ?? '跟随系统，或从本机字体中选择。'} value={settings.fontFamily} options={proseFonts}
+              onChange={(fontFamily) => void update({ fontFamily })} />
             <RangeSlider title="字号" description="仅改变正文显示大小。" min={12} max={28} unit=" px" value={settings.fontSize} onChange={(fontSize) => void update({ fontSize })} />
             <RangeSlider title="行高" description="按正文的字号等比计算。" min={1.2} max={2.6} step={0.05} value={settings.lineHeight} onChange={(lineHeight) => void update({ lineHeight })} />
             <RangeSlider title="正文最大宽度" description="减少宽窗口下过长的文本行。" min={460} max={1100} step={10} unit=" px" value={settings.contentMaxWidth} onChange={(contentMaxWidth) => void update({ contentMaxWidth })} />
@@ -103,7 +120,8 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             </Card>
             <Card title="代码显示">
               <ToggleSwitch title="显示行号" description="行号不会写进文件或复制内容。" checked={settings.codeBlockLineNumbers} onChange={(codeBlockLineNumbers) => void update({ codeBlockLineNumbers })} />
-              <TextSetting title="代码 CSS 字体栈" description="同时应用于代码块、行内代码和源码。" value={settings.codeFontFamily} onChange={(codeFontFamily) => void update({ codeFontFamily })} />
+              <FontSetting title="代码字体" description={fontStatus ?? '等宽字体优先；同时应用于代码块、行内代码和源码。'} value={settings.codeFontFamily} options={codeFonts}
+                onChange={(codeFontFamily) => void update({ codeFontFamily })} />
             </Card>
           </>}
           {category === 'writing' && <>

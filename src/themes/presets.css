@@ -28,8 +28,8 @@
   --ink-shadow: 0 14px 42px #19284326, 0 2px 7px #19284312;
   --ink-mark-bg: #fce297;
   --ink-mark-fg: #3a2d12;
-  --ink-font-family: 'SF Pro Text', 'Segoe UI Variable Text', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
-  --ink-code-font: 'JetBrains Mono', 'Cascadia Code', 'SF Mono', ui-monospace, monospace;
+  --ink-font-family: system-ui, sans-serif;
+  --ink-code-font: ui-monospace, monospace;
   --ink-font-size: 17px;
   --ink-line-height: 1.75;
   --ink-content-max-width: 780px;

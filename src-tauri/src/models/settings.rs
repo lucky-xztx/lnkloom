@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+pub(crate) const LEGACY_PROSE_FONT: &str = "\"SF Pro Text\", \"Segoe UI Variable Text\", \"PingFang SC\", \"Microsoft YaHei UI\", system-ui, sans-serif";
+pub(crate) const LEGACY_CODE_FONT: &str =
+    "\"JetBrains Mono\", \"Cascadia Code\", \"SF Mono\", ui-monospace, monospace";
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum EditorMode {
@@ -50,8 +54,8 @@ impl Default for AppSettings {
             show_sidebar: true,
             sidebar_width: 252,
             show_status_bar: true,
-            font_family: "\"SF Pro Text\", \"Segoe UI Variable Text\", \"PingFang SC\", \"Microsoft YaHei UI\", system-ui, sans-serif".into(),
-            code_font_family: "\"JetBrains Mono\", \"Cascadia Code\", \"SF Mono\", ui-monospace, monospace".into(),
+            font_family: "system".into(),
+            code_font_family: "system".into(),
             code_block_style: "macos".into(),
             code_block_line_numbers: true,
             font_size: 17,
@@ -73,6 +77,18 @@ impl Default for AppSettings {
 
 impl AppSettings {
     pub fn normalized(mut self) -> Self {
+        if matches!(
+            self.font_family.trim(),
+            "" | LEGACY_PROSE_FONT | "system-ui, sans-serif"
+        ) {
+            self.font_family = "system".into();
+        }
+        if matches!(
+            self.code_font_family.trim(),
+            "" | LEGACY_CODE_FONT | "ui-monospace, monospace"
+        ) {
+            self.code_font_family = "system".into();
+        }
         self.sidebar_width = self.sidebar_width.clamp(180, 360);
         self.font_size = self.font_size.clamp(12, 28);
         self.line_height = self.line_height.clamp(1.2, 2.6);

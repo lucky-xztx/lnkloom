@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 @import '../themes/presets.css';
 
-:root { font-family: 'SF Pro Text', 'Segoe UI Variable Text', 'PingFang SC', system-ui, sans-serif; color: var(--ink-fg); background: var(--ink-bg); -webkit-font-smoothing: antialiased; }
+:root { font-family: system-ui, sans-serif; color: var(--ink-fg); background: var(--ink-bg); -webkit-font-smoothing: antialiased; }
 * { scrollbar-width: thin; scrollbar-color: var(--ink-border) transparent; }
 body { margin: 0; }
 button { cursor: pointer; }
@@ -189,8 +189,7 @@ input[type="checkbox"] { accent-color: var(--ink-accent); }
 .setting-row:not(:first-child) { border-top: 1px solid color-mix(in srgb, var(--ink-border) 70%, transparent); }
 .control-caption { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .control-caption > span { font-size: 13.5px; font-weight: 600; }
-.text-setting input, .css-input { padding: 6px 8px; border-radius: 7px; border: 1px solid var(--ink-border); background: var(--ink-bg); }
-.text-setting input { width: min(54%, 260px); min-width: 0; }
+.css-input { padding: 6px 8px; border-radius: 7px; border: 1px solid var(--ink-border); background: var(--ink-bg); }
 .css-input { display: block; width: calc(100% - 24px); min-height: 196px; margin: 12px; font: 13px/1.6 var(--ink-code-font); resize: vertical; }
 .toggle-switch { display: inline-flex; align-items: center; flex: none; width: 40px; height: 22px; padding: 2px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink-fg) 20%, transparent); transition: background-color var(--ink-duration) var(--ink-ease); }
 .toggle-switch > span { display: block; width: 18px; height: 18px; flex: none; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0004; transition: transform var(--ink-duration) var(--ink-ease); }
@@ -220,10 +219,7 @@ input[type="checkbox"] { accent-color: var(--ink-accent); }
 .outline button small { flex: none; color: var(--ink-muted); font: 9px/1 var(--ink-code-font); opacity: .64; }
 .outline button:is([data-heading-level='1'], [data-heading-level='2']) span { font-weight: 630; }
 .status-word-count { font-variant-numeric: tabular-nums; padding-inline: 3px; }
-.status-theme { display: inline-flex; align-items: center; gap: 3px; border-radius: 99px; padding: 1px 6px; color: var(--ink-muted); background: var(--ink-code-bg); }
-.status-theme select { max-width: 125px; padding-inline-end: 2px; border: 0; background: transparent; cursor: pointer; }
-.status-theme option { background: var(--ink-surface); color: var(--ink-fg); }
-.status-theme svg { pointer-events: none; }
+.status-actions .status-theme { max-width: 152px; border-radius: 99px; }
 
 .code-block { --block-bg: var(--ink-code-bg); --block-tools: color-mix(in srgb, var(--ink-surface) 52%, var(--block-bg)); --block-border: var(--ink-border); --block-fg: var(--ink-fg); --block-muted: var(--ink-muted); --block-radius: 11px; --block-padding: 10px; display: block; color: var(--block-fg); background: var(--block-bg); border: 1px solid var(--block-border); border-radius: var(--block-radius); margin-block: 1em; font: 13px/1.62 var(--ink-code-font); }
 .code-block-tools { display: flex; align-items: center; gap: 7px; padding: 4px 7px; border-bottom: 1px solid var(--block-border); border-radius: var(--block-radius) var(--block-radius) 0 0; background: var(--block-tools); color: var(--block-muted); font: 11px/1.35 system-ui, sans-serif; user-select: none; }
@@ -232,11 +228,9 @@ input[type="checkbox"] { accent-color: var(--ink-accent); }
 .code-block-dots i { width: 7px; height: 7px; border-radius: 50%; background: #f16d64; }
 .code-block-dots i:nth-child(2) { background: #e8b84c; }
 .code-block-dots i:nth-child(3) { background: #58bc72; }
-.code-language { display: flex; align-items: center; gap: 3px; border-radius: 5px; min-width: 0; }
-.code-language select { max-width: min(36vw, 160px); padding: 4px 3px; border: 0; background: transparent; cursor: pointer; text-overflow: ellipsis; }
-.code-language option { background: var(--block-tools); color: var(--block-fg); }
+.code-block-tools .code-language { max-width: min(36vw, 170px); background: transparent; color: var(--block-muted); }
 .code-copy { margin-inline-start: auto; display: flex; align-items: center; gap: 4px; padding: 3px 5px; border-radius: 5px; }
-.code-copy:hover, .code-language:hover { background: color-mix(in srgb, var(--block-fg) 9%, transparent); color: var(--block-fg); }
+.code-copy:hover, .code-block-tools .code-language:hover { background: color-mix(in srgb, var(--block-fg) 9%, transparent); color: var(--block-fg); }
 .code-block-body { display: flex; min-width: 0; align-items: stretch; }
 .tiptap .code-block .code-block-lines { flex: none; min-width: 3ch; padding: var(--block-padding) 7px; color: var(--block-muted); white-space: pre; text-align: end; font-variant-numeric: tabular-nums; user-select: none; border-inline-end: 1px solid var(--block-border); }
 :root[data-code-lines='false'] .tiptap .code-block .code-block-lines { display: none; }
@@ -264,6 +258,33 @@ input[type="checkbox"] { accent-color: var(--ink-accent); }
   .settings-body nav button { padding-inline: 6px; gap: 5px; font-size: 12px; }
 }
 @media (max-width: 600px) {
-  .segment-row, .text-setting { align-items: flex-start; flex-direction: column; gap: 6px; }
-  .text-setting input { width: 100%; }
+  .segment-row, .font-setting { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .font-setting .font-select { width: 100%; }
 }
+
+.searchable-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 7px; min-width: 0; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--ink-border); color: var(--ink-fg); background: var(--ink-bg); text-align: start; font-size: 13px; }
+.searchable-trigger:hover, .searchable-trigger[aria-expanded='true'] { background: var(--ink-accent-soft); }
+.searchable-trigger.searchable-compact { padding: 2px 5px; gap: 4px; border-color: transparent; font-size: inherit; }
+.searchable-trigger > svg { color: var(--ink-muted); transition: transform var(--ink-duration) var(--ink-ease); }
+.searchable-trigger[aria-expanded='true'] > svg { transform: rotate(180deg); }
+.searchable-value { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.font-setting .font-select { width: min(54%, 260px); }
+.status-actions .status-theme { background: var(--ink-code-bg); }
+.searchable-popover { position: fixed; z-index: 45; display: flex; flex-direction: column; padding: 4px; overflow: hidden; border: 1px solid var(--ink-glass-border); border-radius: 10px; color: var(--ink-fg); background: var(--ink-surface); box-shadow: inset 0 1px 0 var(--ink-glass-highlight), var(--ink-shadow); font: 13px/1.4 system-ui, sans-serif; }
+.searchable-popover[data-dialog='true'] { position: absolute; }
+.searchable-popover[data-above='true'] { transform: translateY(-100%); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .searchable-popover { background: var(--ink-glass-bg); -webkit-backdrop-filter: var(--ink-blur); backdrop-filter: var(--ink-blur); }
+}
+.searchable-search { display: flex; align-items: center; flex: none; gap: 6px; margin: 2px 2px 3px; padding: 3px 7px; border: 1px solid var(--ink-border); border-radius: 6px; color: var(--ink-muted); background: var(--ink-code-bg); }
+.searchable-search:focus-within { border-color: var(--ink-accent); }
+.searchable-search input { flex: 1; width: 100%; min-width: 0; color: var(--ink-fg); outline: none; background: transparent; }
+.searchable-list { position: relative; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.searchable-option { display: flex; align-items: center; gap: 6px; min-height: 29px; padding: 3px 6px; border-radius: 5px; cursor: pointer; }
+.searchable-option[data-active='true'] { background: var(--ink-accent-soft); }
+.searchable-option[aria-selected='true'], .searchable-check { color: var(--ink-accent); }
+.searchable-swatch { flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1px #0002; }
+.searchable-hint, .searchable-empty { color: var(--ink-muted); font-size: 11px; }
+.searchable-hint { white-space: nowrap; }
+.searchable-empty { padding: 6px; }
+@media (max-width: 600px) { .font-setting .font-select { width: 100%; } }

@@ -1,12 +1,15 @@
 import { create } from 'zustand';
 import { desktop, isDesktop, windowActions } from '../bridge/tauri';
-import { defaultSettings, type AppSettings } from '../types/settings';
+import { defaultSettings, normalizeFontChoice, resolveCodeFont, resolveProseFont, type AppSettings, type SystemFont } from '../types/settings';
 import { builtinThemes, type ThemeMeta } from '../types/theme';
 
 interface SettingsState {
   settings: AppSettings;
   themes: ThemeMeta[];
+  systemFonts: SystemFont[] | null;
+  fontError: string | null;
   error: string | null;
+  loadSystemFonts: () => Promise<void>;
   load: () => Promise<void>;
   update: (patch: Partial<AppSettings>) => Promise<void>;
   reset: () => Promise<void>;
@@ -16,6 +19,7 @@ const errorMessage = (error: unknown) => error instanceof Error ? error.message 
 let renderRevision = 0;
 let writeQueue: Promise<void> = Promise.resolve();
 let settingsLoadFailed = false;
+let fontLoad: Promise<void> | null = null;
 
 function styleElement(id: string, css: string): void {
   let style = document.querySelector<HTMLStyleElement>(`#${id}`);
@@ -32,8 +36,8 @@ export async function applySettings(settings: AppSettings): Promise<void> {
   const root = document.documentElement;
   if (root.dataset.theme !== settings.theme) root.dataset.theme = settings.theme;
   try { localStorage.setItem('inkloom.startup.theme', settings.theme); } catch { /* startup hint is optional */ }
-  root.style.setProperty('--ink-font-family', settings.fontFamily || defaultSettings.fontFamily);
-  root.style.setProperty('--ink-code-font', settings.codeFontFamily || defaultSettings.codeFontFamily);
+  root.style.setProperty('--ink-font-family', resolveProseFont(settings.fontFamily));
+  root.style.setProperty('--ink-code-font', resolveCodeFont(settings.codeFontFamily));
   root.dataset.codeStyle = settings.codeBlockStyle;
   root.dataset.codeLines = String(settings.codeBlockLineNumbers);
   root.style.setProperty('--ink-font-size', `${settings.fontSize}px`);
@@ -69,12 +73,28 @@ function persist(task: () => Promise<void>): Promise<void> {
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   settings: { ...defaultSettings },
   themes: builtinThemes,
+  systemFonts: null,
+  fontError: null,
   error: null,
+  async loadSystemFonts() {
+    if (get().systemFonts !== null) return;
+    if (!fontLoad) {
+      set({ fontError: null });
+      fontLoad = desktop.getSystemFonts()
+        .then((systemFonts) => set({ systemFonts }))
+        .catch((error: unknown) => set({ fontError: errorMessage(error) }))
+        .finally(() => { fontLoad = null; });
+    }
+    await fontLoad;
+  },
   async load() {
     const results = await Promise.allSettled([desktop.getSettings(), desktop.getThemes()]);
     const [settings, themes] = results;
     settingsLoadFailed = settings.status === 'rejected';
-    if (settings.status === 'fulfilled') set({ settings: settings.value });
+    if (settings.status === 'fulfilled') {
+      const loaded = settings.value;
+      set({ settings: { ...loaded, fontFamily: normalizeFontChoice(loaded.fontFamily, false), codeFontFamily: normalizeFontChoice(loaded.codeFontFamily, true) } });
+    }
     if (themes.status === 'fulfilled') set({ themes: themes.value });
     const errors = results.flatMap((result) => result.status === 'rejected' ? [errorMessage(result.reason)] : []);
     await applySettings(get().settings).catch((error) => errors.push(errorMessage(error)));
