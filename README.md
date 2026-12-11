@@ -13,7 +13,7 @@
 
 ## 快速开始
 
-当前为 **v0.6.0 开发版**。准备 Rust stable、Node.js 22.15+、pnpm 10 以及系统编译工具后，在项目目录运行：
+当前为 **v0.6.1 开发版**。准备 Rust stable、Node.js 22.15+、pnpm 10 以及系统编译工具后，在项目目录运行：
 
 ```sh
 pnpm install --frozen-lockfile

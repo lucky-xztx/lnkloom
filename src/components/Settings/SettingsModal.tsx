@@ -144,7 +144,13 @@ export function SettingsModal({ open, onClose, onExited }: { open: boolean; onCl
   }, []);
   useLayoutEffect(() => {
     const dialog = ref.current;
-    if (open) { if (dialog && !dialog.open) dialog.showModal(); return; }
+    if (open) {
+      if (dialog && !dialog.open) {
+        dialog.showModal();
+        dialog.focus({ preventScroll: true });
+      }
+      return;
+    }
     const finish = () => { dialog?.close(); exitRef.current(); };
     if (!dialog?.open || effectiveFrameRateLimit(settings.frameRateLimit) === 'off') { finish(); return; }
     const timer = window.setTimeout(finish, 190);
@@ -152,7 +158,7 @@ export function SettingsModal({ open, onClose, onExited }: { open: boolean; onCl
   }, [open, settings.frameRateLimit]);
   useEffect(() => { if (category === 'layout' || category === 'code') void loadSystemFonts(); }, [category, loadSystemFonts]);
 
-  return <dialog ref={ref} className="settings-modal" data-closing={!open} aria-labelledby="settings-heading"
+  return <dialog ref={ref} className="settings-modal" data-closing={!open} aria-labelledby="settings-heading" tabIndex={-1}
     onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="settings-shell" inert={!open}>
       <header className="settings-header">
