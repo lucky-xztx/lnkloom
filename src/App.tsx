@@ -8,7 +8,7 @@ import { Sidebar } from './components/Sidebar/Sidebar';
 import { StatusBar } from './components/StatusBar/StatusBar';
 import { useWindowMaximized, WindowControls } from './components/Window/WindowControls';
 import { useEditorStore } from './stores/useEditorStore';
-import { useSettingsStore } from './stores/useSettingsStore';
+import { useSettingsStore, watchTransparencyPreference } from './stores/useSettingsStore';
 
 const SettingsModal = lazy(() => import('./components/Settings/SettingsModal'));
 
@@ -46,6 +46,7 @@ export default function App() {
 
   useEffect(() => {
     void useEditorStore.getState().initialize(useSettingsStore.getState().load());
+    const stopTransparency = watchTransparencyPreference();
     function beforeUnload(event: BeforeUnloadEvent) {
       useEditorStore.getState().flushRichContent();
       if (!useEditorStore.getState().dirty) return;
@@ -58,6 +59,7 @@ export default function App() {
       if (useEditorStore.getState().dirty && !window.confirm('当前文档尚未保存，确定退出吗？')) event.preventDefault();
     }).catch(() => undefined) : null;
     return () => {
+      stopTransparency();
       window.removeEventListener('beforeunload', beforeUnload);
       void closeListener?.then((unlisten) => unlisten?.());
     };

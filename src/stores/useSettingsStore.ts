@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { desktop, isDesktop, windowActions } from '../bridge/tauri';
+import { desktop, isDesktop, windowActions, type BackdropMode } from '../bridge/tauri';
 import { defaultSettings, isValidAssetsFolderName, normalizeFontChoice, normalizeFrameRateLimit, normalizeThemeId, resolveCodeFont, resolveProseFont, type AppSettings, type SystemFont } from '../types/settings';
 import { applyMotionSettings } from '../utils/motion';
 import { builtinThemes, type ThemeMeta } from '../types/theme';
@@ -32,6 +32,28 @@ const pendingWrites: WriteJob[] = [];
 let writing = false;
 let settingsLoadFailed = false;
 let fontLoad: Promise<void> | null = null;
+let backdropRevision = 0;
+const reduceTransparency = '(prefers-reduced-transparency: reduce)';
+
+function syncNativeBackdrop(theme: string, reduced = window.matchMedia?.(reduceTransparency).matches ?? false) {
+  if (!isDesktop) return;
+  const root = document.documentElement;
+  const mode: BackdropMode = reduced ? 'none' : theme === 'liquid-glass' ? 'liquid-light'
+    : theme === 'liquid-glass-dark' ? 'liquid-dark' : 'none';
+  const revision = ++backdropRevision;
+  delete root.dataset.backdropUnavailable;
+  void windowActions.setBackdrop(mode).catch(() => {
+    if (revision === backdropRevision && mode !== 'none') root.dataset.backdropUnavailable = 'true';
+  });
+}
+
+export function watchTransparencyPreference(): () => void {
+  if (!isDesktop) return () => {};
+  const preference = window.matchMedia?.(reduceTransparency);
+  const change = (event: MediaQueryListEvent) => syncNativeBackdrop(normalizeThemeId(useSettingsStore.getState().settings.theme), event.matches);
+  preference?.addEventListener('change', change);
+  return () => preference?.removeEventListener('change', change);
+}
 
 function styleElement(id: string, css: string): void {
   let style = document.querySelector<HTMLStyleElement>(`#${id}`);
@@ -77,6 +99,7 @@ export async function applySettings(settings: AppSettings): Promise<void> {
     // The effective scheme of user CSS comes from the final cascade, not its metadata.
     const scheme = preset?.mode ?? (getComputedStyle(root).colorScheme?.split(/\s+/)[0] === 'dark' ? 'dark' : 'light');
     void windowActions.setTheme(scheme).catch(() => {});
+    syncNativeBackdrop(theme);
   }
   if (themeChanged) {
     const revision = ++renderRevision;

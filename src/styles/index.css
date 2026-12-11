@@ -19,7 +19,18 @@ svg { flex-shrink: 0; }
   .app-header, .sidebar, .status-bar, .settings-modal, .editor-context-menu {
     background: var(--ink-liquid-sheen) var(--ink-glass-bg); -webkit-backdrop-filter: var(--ink-blur); backdrop-filter: var(--ink-blur);
   }
+  :root:is([data-theme='liquid-glass'], [data-theme='liquid-glass-dark']) :is(.settings-modal, .editor-context-menu, .searchable-popover) {
+    background: var(--ink-liquid-sheen) var(--ink-overlay-wash);
+  }
 }
+
+/* Only desktop Liquid Glass makes the canvas transparent to the OS compositor. */
+:root[data-desktop='true']:not([data-backdrop-unavailable]):is([data-theme='liquid-glass'], [data-theme='liquid-glass-dark']) {
+  background: transparent;
+  --ink-canvas-bg: transparent;
+}
+:root[data-desktop='true']:not([data-backdrop-unavailable]):is([data-theme='liquid-glass'], [data-theme='liquid-glass-dark']) body { background: transparent; }
+
 .app-header { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 1fr) minmax(max-content, 1fr); align-items: center; gap: 6px; padding: 0 5px 0 10px; border-bottom: 1px solid var(--ink-glass-border); -webkit-user-select: none; user-select: none; }
 .header-end { display: flex; justify-content: end; align-items: center; gap: 5px; }
 .window-controls { display: flex; flex: none; align-items: center; gap: 2px; }
@@ -168,14 +179,17 @@ svg { flex-shrink: 0; }
   background: linear-gradient(145deg, var(--preview-glint) 0%, transparent 42%, var(--preview-shine) 100%), radial-gradient(ellipse at 15% 25%, color-mix(in srgb, var(--preview-accent) 46%, transparent), transparent 78%), var(--preview-bg);
   box-shadow: inset 0 1px 2px var(--preview-glint), inset 0 -2px 4px var(--preview-shine);
 }
-.theme-preview[data-liquid='true'][data-mode='dark'] { --preview-glint: #e8edfa50; --preview-shine: #c4cede26; }
+.theme-preview[data-liquid='true'][data-mode='dark'] {
+  background: linear-gradient(154deg, #fff3, transparent 48%, #fff1), var(--preview-bg);
+  box-shadow: inset 0 1px 1px #fff4, inset 0 -1px 2px #0008;
+}
 .theme-preview[data-liquid='true'][data-mode='light'] {
-  background: linear-gradient(154deg, #fffef9dc 0%, #fff0 31%, #fff0 69%, #f4f8ffdb 100%),
-    radial-gradient(ellipse at 18% 75%, #83adf6 0%, transparent 58%), linear-gradient(120deg, var(--preview-bg), #c4cdf6);
-  box-shadow: inset 0 1px 1px #fff, inset 1px 0 0 #fffc, inset 0 -2px 3px #2e68cd50;
+  background: linear-gradient(154deg, #ffffffe0 0%, #fff0 48%, #fffc 100%),
+    repeating-conic-gradient(#0000 0 25%, #00000012 0 50%) 0 0 / 13px 13px, var(--preview-bg);
+  box-shadow: inset 0 1px 1px #fff, inset 1px 0 0 #fffc, inset 0 -2px 3px #0002;
 }
 .theme-preview[data-liquid='true'][data-mode='light'] :is(.preview-sidebar, .preview-paper) {
-  margin: 4px 2px; border-radius: 5px; background: #fff5; box-shadow: inset 0 1px 0 #fffe, 0 1px 2px #19366222;
+  margin: 4px 2px; border-radius: 5px; background: #fff6; box-shadow: inset 0 1px 0 #fffe, 0 1px 2px #0002;
 }
 @media (min-width: 900px) {
   .theme-grid:has(> .theme-card[data-liquid='true']) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -335,6 +349,35 @@ input[type="checkbox"] { accent-color: var(--ink-accent-ink); }
   :root[data-theme='liquid-glass'] .sidebar-tabs { border-radius: 999px; }
   :root[data-theme='liquid-glass'] .sidebar-tabs button[aria-pressed='true'] { color: var(--ink-accent-ink); background-color: color-mix(in srgb, var(--ink-lens-fill) 86%, var(--ink-accent) 14%); }
   :root[data-theme='liquid-glass'] .searchable-trigger:focus-within { box-shadow: var(--ink-liquid-rim), 0 0 0 1px var(--ink-accent-ink); }
+}
+
+/* The desktop compositor blurs the window background; only in-app overlays need CSS blur. */
+:root[data-desktop='true']:is([data-theme='liquid-glass'], [data-theme='liquid-glass-dark']) :is(.app-header, .sidebar, .editor-pane, .status-bar) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-desktop='true']:is([data-theme='liquid-glass'], [data-theme='liquid-glass-dark']) :is(.app-header, .sidebar, .status-bar) {
+  background-color: var(--ink-shell-wash);
+}
+:root[data-desktop='true']:not([data-backdrop-unavailable]):is([data-theme='liquid-glass'], [data-theme='liquid-glass-dark']) .editor-pane {
+  background: var(--ink-desktop-editor-bg);
+}
+:root[data-desktop='true'][data-backdrop-unavailable='true']:is([data-theme='liquid-glass'], [data-theme='liquid-glass-dark']) {
+  --ink-canvas-bg: var(--ink-bg);
+  --ink-editor-bg: var(--ink-surface);
+  --ink-shell-wash: var(--ink-surface);
+  --ink-overlay-wash: var(--ink-surface);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-desktop='true']:not([data-backdrop-unavailable]):is([data-theme='liquid-glass'], [data-theme='liquid-glass-dark']) {
+    background: var(--ink-bg);
+    --ink-canvas-bg: var(--ink-bg);
+  }
+  :root:is([data-theme='liquid-glass'], [data-theme='liquid-glass-dark']) {
+    --ink-desktop-editor-bg: var(--ink-surface);
+    --ink-overlay-wash: var(--ink-surface);
+    --ink-shell-wash: var(--ink-surface);
+  }
 }
 
 .sidebar, .app-header, .status-bar, .editor-scroll { contain: layout style; }

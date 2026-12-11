@@ -1,7 +1,10 @@
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { isDesktop } from './bridge/tauri';
 import { normalizeFrameRateLimit, normalizeThemeId } from './types/settings';
 import './styles/index.css';
+
+document.documentElement.dataset.desktop = String(isDesktop);
 
 try {
   // A local hint only; settings.json remains authoritative after startup.

@@ -3,12 +3,30 @@ mod models;
 mod services;
 
 use commands::{asset_commands, file_commands, font_commands, settings_commands, theme_commands};
-use services::asset_service::AssetSessionState;
+use services::{asset_service::AssetSessionState, settings_service};
+use tauri::Manager;
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AssetSessionState::default())
+        .setup(|app| {
+            let settings = app
+                .path()
+                .app_config_dir()
+                .ok()
+                .and_then(|dir| settings_service::load_settings(&dir).ok())
+                .unwrap_or_default();
+            let backdrop = match settings.theme.as_str() {
+                "liquid-glass" => "liquid-light",
+                "liquid-glass-dark" => "liquid-dark",
+                _ => return Ok(()),
+            };
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = theme_commands::apply_window_backdrop(&window, backdrop);
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             file_commands::pick_open_document,
             file_commands::pick_save_document,
@@ -27,6 +45,7 @@ pub fn run() {
             settings_commands::reset_settings,
             theme_commands::get_themes,
             theme_commands::get_theme_css,
+            theme_commands::set_window_backdrop,
         ])
         .run(tauri::generate_context!())
         .expect("Inkloom could not start");

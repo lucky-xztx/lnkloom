@@ -10,8 +10,8 @@ export interface ThemeMeta {
 }
 
 export const builtinThemes: ThemeMeta[] = [
-  { id: 'liquid-glass', name: '液态玻璃', description: '通透银白高光与清透镜面玻璃', mode: 'light', builtin: true, previewBg: '#d9e6fa', previewFg: '#0f172a', previewAccent: '#007aff' },
-  { id: 'liquid-glass-dark', name: '暗夜液态玻璃', description: '深邃石墨玻璃与纤细银边', mode: 'dark', builtin: true, previewBg: '#090b10', previewFg: '#f3f6fc', previewAccent: '#4da3ff' },
+  { id: 'liquid-glass', name: '液态玻璃', description: '无色透明底，桌面版使用系统玻璃', mode: 'light', builtin: true, previewBg: '#ededed', previewFg: '#0d1117', previewAccent: '#007aff' },
+  { id: 'liquid-glass-dark', name: '暗夜液态玻璃', description: '中性暗色透明底，桌面版使用系统玻璃', mode: 'dark', builtin: true, previewBg: '#151515', previewFg: '#f5f7fb', previewAccent: '#4da3ff' },
   { id: 'apple-glass', name: '苹果毛玻璃', description: '浅色磨砂玻璃与克制蓝', mode: 'light', builtin: true, previewBg: '#f4f7fc', previewFg: '#172033', previewAccent: '#0071e3' },
   { id: 'apple-glass-dark', name: '暗夜毛玻璃', description: '深空磨砂玻璃与柔光描边', mode: 'dark', builtin: true, previewBg: '#141920', previewFg: '#edf3fe', previewAccent: '#5e9eff' },
   { id: 'minimal-light', name: '极简纯白', description: '干净的中性色与靛蓝', mode: 'light', builtin: true, previewBg: '#fafbfe', previewFg: '#252b3a', previewAccent: '#3b5bdb' },

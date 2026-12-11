@@ -56,6 +56,12 @@ flowchart LR
 
 `data-tauri-drag-region="deep"` 由 Tauri 处理拖动和双击最大化或还原，交互控件不进入拖动区域。窗口操作权限绑定 `main`；关闭按钮走 `close()` 发起关闭请求，不直接销毁窗口。Tauri 的 `onCloseRequested` 回调通过后内部调用 `destroy()`，因此需要声明对应权限；用户取消未保存提示时不执行销毁。窗口明暗模式在系统支持时同步到系统窗口环境，标题栏主题仍由 CSS 独立控制。
 
+## 透明窗口与原生材质
+
+Tauri 主窗口启用 `transparent: true`，只有浅色和暗夜液态玻璃将 WebView 画布设为透明。普通主题仍绘制自己的不透明底。`set_window_backdrop` 只允许调用它的 `main` 窗口在 `none`、`liquid-light` 和 `liquid-dark` 之间切换，不接受任意材质参数或窗口句柄。
+
+原生背景由 Tauri 请求 Windows Acrylic 或 macOS Liquid Glass Clear（旧版 macOS 用 HUD 材质）；桌面的主编辑界面不同时再做 CSS 背景模糊，应用内弹窗和菜单仍使用局部模糊。WebView 报告降低透明度时，关掉原生合成并恢复实色。浏览器构建不调用原生命令。macOS 透明 WebView 使用 Tauri 的 `macOSPrivateApi` 配置，不能据此承诺 Mac App Store 上架兼容。
+
 ## 平台差异
 
 - Windows 使用 WebView2、MSVC 和 Windows SDK。需要回归 CRLF、中文文件名、覆盖保存、微软拼音组合输入以及高 DPI。

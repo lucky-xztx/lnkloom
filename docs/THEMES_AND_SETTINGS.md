@@ -4,8 +4,8 @@
 
 | ID | 名称 | 外观 |
 | --- | --- | --- |
-| `liquid-glass` | 液态玻璃 | 银白、淡冰蓝与镜面亮边 |
-| `liquid-glass-dark` | 暗夜液态玻璃 | 石墨底色、细银边与冷蓝强调 |
+| `liquid-glass` | 液态玻璃 | 中性浅色，桌面背景交由系统玻璃合成 |
+| `liquid-glass-dark` | 暗夜液态玻璃 | 中性暗色，桌面背景交由系统玻璃合成 |
 | `apple-glass` | 苹果毛玻璃（默认） | 浅色磨砂，蓝色强调 |
 | `apple-glass-dark` | 暗夜毛玻璃 | 深色磨砂，柔光描边 |
 | `minimal-light` | 极简纯白 | 干净中性色，靛蓝强调 |
@@ -17,9 +17,9 @@
 
 主题仅改变外观，不修改文档。CSS 变量以 `--ink-` 开头：`bg`、`surface`、`sidebar-bg`、`fg`、`muted`、`border`、`accent`、`code-bg` 控制配色；`font-family`、`code-font`、`font-size`、`line-height`、`content-max-width` 控制排版；`mark-bg` 和 `mark-fg` 控制正文高亮。
 
-苹果毛玻璃保留较柔和的雾面。两套液态玻璃主题用半透明面板、定向镜面高光与细亮边表现通透感。这是 CSS 材质，不是 iOS 原生折射。正文保留更密实的底色，深色款有独立代码高亮配色。
+浅色和暗夜液态玻璃不再绘制蓝紫渐变。桌面版本让窗口背景透明，Windows 请求系统 Acrylic；macOS 26 起请求 Liquid Glass Clear，较旧 macOS 回退到系统 HUD 模糊。壁纸或背后窗口是否可见、模糊强度和颜色由系统合成决定，可能受系统设置或窗口状态影响。正文保留一层较淡的中性衬底。其余八套主题保持原有不透明窗口观感，原有苹果毛玻璃不变。
 
-`canvas-bg`、`glass-bg`、`glass-border`、`glass-highlight`、`blur`、`liquid-sheen` 和 `liquid-rim` 用于调整显示材质。WebView 不支持背景滤镜，或系统向浏览器请求降低透明度时，面板会回退到实色。旧 ID `miuix-liquid` 和 `miuix-liquid-dark` 自动迁移，默认的苹果毛玻璃不变。可在状态栏输入「液态」，或打开「写作设置 → 主题与外观」切换。
+`canvas-bg`、`glass-bg`、`glass-border`、`glass-highlight`、`blur`、`liquid-sheen` 和 `liquid-rim` 用于调整显示材质。浏览器预览没有桌面背景，只展示中性浅灰和石墨底。WebView 报告系统偏好「降低透明度」时关闭原生效果；窗口背景命令报错时也保留中性实色回退。旧 ID `miuix-liquid` 和 `miuix-liquid-dark` 自动迁移，默认的苹果毛玻璃不变。可在状态栏输入「液态」，或打开「写作设置 → 主题与外观」切换。
 
 在「字体与排版」选择正文字体，在「代码块 → 代码显示」选择代码字体。默认分别跟随系统界面字体和系统等宽字体；桌面版可输入中文、英文或部分字母搜索本机字体。字体只在打开相关设置时读取，不联网、不下载字体。浏览器预览只提供示例，不代表本机已安装列表。字体和底栏主题也支持在当前值上直接输入，按回车确认。
 

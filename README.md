@@ -13,14 +13,14 @@
 
 ## 快速开始
 
-当前为 **v0.4.1 开发版**。准备 Rust stable、Node.js 22.15+、pnpm 10 以及系统编译工具后，在项目目录运行：
+当前为 **v0.4.2 开发版**。准备 Rust stable、Node.js 22.15+、pnpm 10 以及系统编译工具后，在项目目录运行：
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-Windows 需要 WebView2 和 MSVC，macOS 需要 Xcode Command Line Tools。详见[贡献指南](docs/CONTRIBUTING.md)。`pnpm dev` 只启动浏览器演示，不能访问桌面本地文件或验证窗口控件。macOS 桌面实测仍待完成。
+Windows 需要 WebView2 和 MSVC，macOS 需要 Xcode Command Line Tools。详见[贡献指南](docs/CONTRIBUTING.md)。`pnpm dev` 只启动浏览器演示，不能验证桌面本地文件、窗口控件或原生透明合成。两套液态玻璃的桌面版会请求系统玻璃材质；浏览器仅展示中性背景。
 
 ### Windows 安装包
 

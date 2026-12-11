@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WindowControls, useWindowMaximized } from '../components/Window/WindowControls';
-import { applySettings } from '../stores/useSettingsStore';
+import { applySettings, useSettingsStore, watchTransparencyPreference } from '../stores/useSettingsStore';
+import type { BackdropMode } from '../bridge/tauri';
 import { defaultSettings } from '../types/settings';
 
 const shell = vi.hoisted(() => ({
@@ -13,6 +14,7 @@ const shell = vi.hoisted(() => ({
     isMaximized: vi.fn<() => Promise<boolean>>(),
     onResized: vi.fn<(listener: () => void) => Promise<() => void>>(),
     setTheme: vi.fn<(scheme: 'light' | 'dark') => Promise<void>>(),
+    setBackdrop: vi.fn<(mode: BackdropMode) => Promise<void>>(),
   },
 }));
 
@@ -31,9 +33,10 @@ beforeEach(() => {
   shell.actions.isMaximized.mockResolvedValue(false);
   shell.actions.onResized.mockResolvedValue(() => {});
   shell.actions.setTheme.mockResolvedValue(undefined);
+  shell.actions.setBackdrop.mockResolvedValue(undefined);
 });
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('自绘窗口控制', () => {
   it('浏览器预览不显示窗口控制，也不调用系统主题接口', async () => {
@@ -42,6 +45,7 @@ describe('自绘窗口控制', () => {
     expect(screen.queryByRole('group', { name: '窗口控制' })).toBeNull();
     await applySettings(defaultSettings);
     expect(shell.actions.setTheme).not.toHaveBeenCalled();
+    expect(shell.actions.setBackdrop).not.toHaveBeenCalled();
   });
 
   it('Windows 按钮调用最小化、切换最大化和关闭请求', () => {
@@ -81,12 +85,47 @@ describe('自绘窗口控制', () => {
   it('将内置主题的浅色和深色设置同步到窗口', async () => {
     await applySettings({ ...defaultSettings, theme: 'apple-glass-dark' });
     expect(shell.actions.setTheme).toHaveBeenLastCalledWith('dark');
+    expect(shell.actions.setBackdrop).toHaveBeenLastCalledWith('none');
     await applySettings({ ...defaultSettings, theme: 'liquid-glass' });
     expect(shell.actions.setTheme).toHaveBeenLastCalledWith('light');
+    expect(shell.actions.setBackdrop).toHaveBeenLastCalledWith('liquid-light');
     await applySettings({ ...defaultSettings, theme: 'liquid-glass-dark' });
     expect(shell.actions.setTheme).toHaveBeenLastCalledWith('dark');
+    expect(shell.actions.setBackdrop).toHaveBeenLastCalledWith('liquid-dark');
     await applySettings({ ...defaultSettings, theme: 'vellum-paper' });
     expect(shell.actions.setTheme).toHaveBeenLastCalledWith('light');
+    expect(shell.actions.setBackdrop).toHaveBeenLastCalledWith('none');
+  });
+
+  it('开启降低透明度时清除材质，关闭时恢复选中的主题材质', async () => {
+    const add = vi.fn<(type: string, listener: (event: { matches: boolean }) => void) => void>();
+    const remove = vi.fn();
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: add, removeEventListener: remove })));
+    const prior = useSettingsStore.getState().settings;
+    const settings = { ...defaultSettings, theme: 'liquid-glass' };
+    useSettingsStore.setState({ settings });
+    const stop = watchTransparencyPreference();
+    try {
+      await applySettings(settings);
+      expect(shell.actions.setBackdrop).toHaveBeenLastCalledWith('none');
+      const listener = add.mock.calls[0][1];
+      listener({ matches: false });
+      expect(shell.actions.setBackdrop).toHaveBeenLastCalledWith('liquid-light');
+      listener({ matches: true });
+      expect(shell.actions.setBackdrop).toHaveBeenLastCalledWith('none');
+    } finally {
+      stop();
+      useSettingsStore.setState({ settings: prior });
+    }
+    expect(remove).toHaveBeenCalledWith('change', add.mock.calls[0][1]);
+  });
+
+  it('原生命令拒绝时保持不透明回退', async () => {
+    shell.actions.setBackdrop.mockRejectedValueOnce(new Error('not supported'));
+    await applySettings({ ...defaultSettings, theme: 'liquid-glass-dark' });
+    expect(document.documentElement.dataset.backdropUnavailable).toBe('true');
+    await applySettings(defaultSettings);
+    expect(document.documentElement.dataset.backdropUnavailable).toBeUndefined();
   });
 
   it('未知主题从计算后的 CSS 读取窗口明暗', async () => {

@@ -16,16 +16,16 @@ fn builtins() -> Vec<ThemeMeta> {
         (
             "liquid-glass",
             "液态玻璃",
-            "通透银白高光与清透镜面玻璃",
+            "无色透明底，桌面版使用系统玻璃",
             "light",
-            ["#d9e6fa", "#0f172a", "#007aff"],
+            ["#ededed", "#0d1117", "#007aff"],
         ),
         (
             "liquid-glass-dark",
             "暗夜液态玻璃",
-            "深邃石墨玻璃与纤细银边",
+            "中性暗色透明底，桌面版使用系统玻璃",
             "dark",
-            ["#090b10", "#f3f6fc", "#4da3ff"],
+            ["#151515", "#f5f7fb", "#4da3ff"],
         ),
         (
             "apple-glass",

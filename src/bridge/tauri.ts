@@ -17,6 +17,7 @@ export interface DataDirInfo {
 export interface SavedImageResult { markdownSrc: string; previewUrl: string }
 export interface SaveDocumentResult { savedContent: string; promotedMap: Record<string, string> }
 export const isDesktop = isTauri();
+export type BackdropMode = 'none' | 'liquid-light' | 'liquid-dark';
 
 export const windowActions = {
   async minimize(): Promise<void> {
@@ -36,6 +37,9 @@ export const windowActions = {
   },
   async setTheme(mode: ThemeMeta['mode']): Promise<void> {
     if (isDesktop) await getCurrentWindow().setTheme(mode);
+  },
+  async setBackdrop(mode: BackdropMode): Promise<void> {
+    if (isDesktop) await invoke('set_window_backdrop', { mode });
   },
 };
 export const welcome = `# 从一页开始
