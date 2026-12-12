@@ -51,12 +51,15 @@ export function isDangerousUrl(value: string): boolean {
 }
 
 export function normalizeRelativeImageSrc(value: string): string | null {
-  const src = value.trim();
-  if (!src || /^[/\\]/.test(src) || /[:?#\u0000-\u001f\u007f]/u.test(src)) return null;
-  const portable = src.replaceAll('\\', '/');
+  const portable = value.trim().replaceAll('\\', '/');
+  return isRelativeImage(portable) ? portable : null;
+}
+
+export function isRelativeImage(src: string): boolean {
+  if (!src || src.startsWith('/') || /[:\\?#\u0000-\u001f\u007f]/u.test(src)) return false;
   try {
-    return portable.replace(/^\.\//, '').split('/').every((part) => isValidAssetsFolderName(decodeURIComponent(part))) ? portable : null;
-  } catch { return null; }
+    return src.replace(/^\.\//, '').split('/').every((part) => isValidAssetsFolderName(decodeURIComponent(part)));
+  } catch { return false; }
 }
 
 function containsUnsafeHtml(root: ParentNode, depth: number): boolean {

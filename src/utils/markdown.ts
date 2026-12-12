@@ -1,7 +1,24 @@
-import { marked } from 'marked';
+import { marked, type Token, type Tokens } from 'marked';
 import type { LineEnding } from '../types/settings';
 
 export interface Heading { level: number; text: string; line: number }
+
+// These callers only need side effects, not walkTokens' concatenated return
+// arrays. An image label is plain alt text, not another rendered subtree.
+export function visitContent(tokens: Token[], visit: (token: Token) => void) {
+  for (const token of tokens) {
+    visit(token);
+    if (token.type === 'image') continue;
+    if (token.type === 'table') {
+      const { header, rows } = token as Tokens.Table;
+      for (const row of [header, ...rows]) for (const cell of row) visitContent(cell.tokens, visit);
+    } else if (token.type === 'list') visitContent(token.items, visit);
+    else {
+      if (token.type === 'inkloom-details') visitContent(token.summary, visit);
+      if ('tokens' in token && token.tokens) visitContent(token.tokens, visit);
+    }
+  }
+}
 
 export function extractHeadings(markdown: string): Heading[] {
   const headings: Heading[] = [];

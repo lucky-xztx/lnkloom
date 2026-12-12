@@ -1,14 +1,14 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { BookOpen, CodeXml, FilePlus2, FolderOpen, PanelLeft, Save, Search, Settings2, Sparkles, X } from 'lucide-react';
 import { isDesktop } from './bridge/tauri';
-import { MarkdownEditor } from './components/Editor/MarkdownEditor';
+import { MarkdownEditor as Editor } from './components/Editor/MarkdownEditor';
 import type { FindRequest } from './components/Editor/FindReplaceBar';
 import type { WorkspaceSearchRequest } from './components/Sidebar/WorkspaceSearch';
 import { FileExportMenu } from './components/Window/FileExportMenu';
 import { Sidebar } from './components/Sidebar/Sidebar';
-import { StatusBar } from './components/StatusBar/StatusBar';
+import { StatusBar as DocumentStatus } from './components/StatusBar/StatusBar';
 import { useWindowMaximized, WindowControls } from './components/Window/WindowControls';
 import SettingsModal, { type SettingsCategory } from './components/Settings/SettingsModal';
 import type { Origin } from './components/ui/useSurfaceMotion';
@@ -17,6 +17,8 @@ import { useSettingsStore, watchTransparencyPreference } from './stores/useSetti
 import { shortcut } from './utils/shortcut';
 
 const AiLayoutModal = lazy(() => import('./components/Editor/AiLayoutModal'));
+const MarkdownEditor = memo(Editor);
+const StatusBar = memo(DocumentStatus);
 
 function useAutoSave() {
   // Subscribe here without rerendering App on every source character or idle rich-text sync.
@@ -45,11 +47,11 @@ export default function App() {
   const layoutButton = useRef<HTMLButtonElement>(null);
   const settingsOrigin = useRef<Origin>(null);
   const layoutOrigin = useRef<Origin>(null);
-  const openSettings = (origin: Origin, category: SettingsCategory = 'appearance') => {
+  const openSettings = useCallback((origin: Origin, category: SettingsCategory = 'appearance') => {
     settingsOrigin.current = origin;
     setSettingsCategory(category);
     setSettingsPhase('open');
-  };
+  }, []);
   const openAiLayout = useCallback((from?: DOMRect) => {
     const { documentId, mode, path, busy, editingLocked, flushRichContent } = useEditorStore.getState();
     if (busy || editingLocked || settingsPhase) return;

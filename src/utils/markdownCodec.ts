@@ -1,5 +1,6 @@
 import { Lexer, Marked, Renderer, Tokenizer, type Token, type TokenizerAndRendererExtension, type Tokens } from 'marked';
 import TurndownService from 'turndown';
+import { visitContent } from './markdown';
 import {
   draftImageSrc, hasUnsafeActiveHtml, isDangerousUrl, isRasterDataUrl, normalizeRelativeImageSrc,
   readEmbedSource, remoteImageSrc, safeFenceLanguage, safeImageWidth, safeLink, safeTextColor,
@@ -62,15 +63,18 @@ function imageLocation(value: string, original = value): ImageLocation | null {
   } catch { return null; }
 }
 
-function inlineDestination(raw: string): string | null {
+export function inlineDestination(raw: string) {
   const match = Lexer.rules.inline.gfm.link.exec(raw);
   if (!raw.startsWith('![') || match?.[0] !== raw || !match[2]) return null;
-  return match[2].startsWith('<') ? match[2].slice(1, -1) : match[2];
+  const angled = match[2].startsWith('<');
+  const start = raw.length - raw.slice(4 + match[1].length).trimStart().length + Number(angled);
+  const src = angled ? match[2].slice(1, -1) : match[2];
+  return { start, end: start + src.length, src };
 }
 
 function markdownImageLocation(token: Tokens.Image): ImageLocation | null {
   const href = textEntities(token.href);
-  return imageLocation(href, textEntities(inlineDestination(token.raw) ?? token.href));
+  return imageLocation(href, textEntities(inlineDestination(token.raw)?.src ?? token.href));
 }
 
 function inlineFormat(tag: 'sup' | 'sub' | 'mark', opener: RegExp, expression: RegExp): TokenizerAndRendererExtension {
@@ -223,7 +227,12 @@ const richExtensions: TokenizerAndRendererExtension[] = [
   },
   {
     name: 'inkloom-math-block', level: 'block',
-    start(src) { return src.search(/(?<=\n) {0,3}\$\$(?=[^$])/u); },
+    // Both block extensions can interrupt a paragraph, never beyond its
+    // first blank line. Avoid rescanning the rest of the file per paragraph.
+    start(src) {
+      const next = /\n(?:[ \t]*\n| {0,3}(\$\$(?=[^$])|\[\^[^\s\[\]\\^:]+\]:))/u.exec(src);
+      return next?.[1] ? next.index + 1 : -1;
+    },
     tokenizer(src) {
       if (!/^ {0,3}\$\$/.test(src)) return;
       const match = findMathBlock(src);
@@ -242,7 +251,6 @@ const richExtensions: TokenizerAndRendererExtension[] = [
   },
   {
     name: 'inkloom-footnote-def', level: 'block', childTokens: ['tokens'],
-    start(src) { return src.search(/(?<=\n) {0,3}\[\^[^\s\[\]\\^:]+\]:/u); },
     tokenizer(src) {
       const first = /^ {0,3}\[\^([^\s\[\]\\^:]+)\]:[ \t]*([^\n]*)/u.exec(src);
       if (!first) return;
@@ -447,15 +455,10 @@ function fenceInfo(value?: string) {
 }
 
 export function richTextIssue(markdown: string): string | null {
-  const { tokens } = lexMarkdown(markdown);
   let issue: string | null = null;
-  const altText = new WeakSet<Token>();
-  markdownParser.walkTokens(tokens, (token) => {
-    if (issue || altText.has(token)) return;
-    if (token.type === 'image') {
-      markdownParser.walkTokens(token.tokens ?? [], (child) => { altText.add(child); });
-      if (!markdownImageLocation(token as Tokens.Image)) issue = '图片地址无效或不允许加载';
-    }
+  visitContent(lexMarkdown(markdown).tokens, token => {
+    if (issue) return;
+    if (token.type === 'image' && !markdownImageLocation(token as Tokens.Image)) issue = '图片地址无效或不允许加载';
     if (token.type === 'link' && !safeUrl(token.href, false)) issue = '链接地址无效或协议不受支持';
     if (token.type === 'html' && classifyHtml(token as Tokens.HTML).kind === 'unsupported') {
       issue = hasUnsafeActiveHtml(token.raw) ? 'HTML 含脚本、事件属性或不安全地址' : 'HTML 标签含无法保留的属性或样式';
@@ -577,35 +580,21 @@ function imageTokenSource(token: Token): string | null {
   return null;
 }
 
-function eachDocumentImage(markdown: string, visitor: (token: Token, source: string) => void) {
-  const alternativeText = new WeakSet<Token>();
-  markdownParser.walkTokens(lexMarkdown(markdown).tokens, (token) => {
-    if (alternativeText.has(token)) return;
-    if (token.type === 'image') {
-      markdownParser.walkTokens(token.tokens ?? [], (child) => { alternativeText.add(child); });
-    }
-    const source = imageTokenSource(token);
-    if (source) visitor(token, source);
-  });
-}
-
-export function extractDraftImageTokens(markdown: string): string[] {
+export function inspectDraftImages(markdown: string) {
   const tokens = new Set<string>();
-  eachDocumentImage(markdown, (_, src) => {
-    const match = draftImageSrc.exec(src);
-    if (match) tokens.add(match[1]);
+  let nonInline = false;
+  visitContent(lexMarkdown(markdown).tokens, token => {
+    const src = imageTokenSource(token);
+    const match = src && draftImageSrc.exec(src);
+    if (!match) return;
+    tokens.add(match[1]);
+    if (token.type !== 'image' || /[\r\n]/.test(token.raw) || inlineDestination(token.raw)?.src !== src) nonInline = true;
   });
-  return [...tokens];
+  return { tokens: [...tokens], nonInline };
 }
 
-/** Whether a used draft cannot be rewritten by the native inline span scanner. */
-export function hasNonInlineDraftImage(markdown: string): boolean {
-  let nonInline = false;
-  eachDocumentImage(markdown, (token, src) => {
-    if (draftImageSrc.test(src) && (token.type !== 'image' || /[\r\n]/.test(token.raw) || inlineDestination(token.raw) !== src)) nonInline = true;
-  });
-  return nonInline;
-}
+export const extractDraftImageTokens = (markdown: string) => inspectDraftImages(markdown).tokens;
+export const hasNonInlineDraftImage = (markdown: string) => inspectDraftImages(markdown).nonInline;
 
 export function replaceImageDestinations(markdown: string, mapping: Record<string, string>): string {
   const tokenPattern = /inkloom-draft:\/\/[a-z\d._-]+/gi;

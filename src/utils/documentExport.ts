@@ -1,8 +1,8 @@
 import { common, createLowlight } from 'lowlight';
-import { Lexer, marked, Tokenizer, type Token } from 'marked';
-import { isValidAssetsFolderName } from '../types/settings';
-import { markdownToHtml } from './markdownCodec';
-import { draftImageSrc, isRasterDataUrl, readEmbedSource, safeImageWidth, safeTextColor, sanitizeStaticHtmlPreview } from './pasteSanitizer';
+import { Lexer, marked, Tokenizer } from 'marked';
+import { visitContent } from './markdown';
+import { inlineDestination, markdownToHtml } from './markdownCodec';
+import { draftImageSrc, isRasterDataUrl, isRelativeImage, readEmbedSource, safeImageWidth, safeTextColor, sanitizeStaticHtmlPreview } from './pasteSanitizer';
 
 export type ResolveExportImage = (src: string) => Promise<string | null | undefined>;
 
@@ -107,14 +107,6 @@ function fragment(markdown: string): HTMLTemplateElement {
     if (width) image.style.width = width;
   }
   return root;
-}
-
-function isRelativeImage(src: string): boolean {
-  if (!src || /^[/\\]/.test(src) || /[:\\?#\u0000-\u001f\u007f]/.test(src)) return false;
-  try {
-    // The desktop resolver applies this same Windows-safe rule to every component.
-    return src.replace(/^\.\//, '').split('/').every((part) => isValidAssetsFolderName(decodeURIComponent(part)));
-  } catch { return false; }
 }
 
 function isResolvableImage(src: string): boolean {
@@ -387,47 +379,10 @@ export function markdownToPlainText(markdown: string): string {
 
 // The desktop save service rewrites single-line inline image paths. References
 // still render in HTML/DOCX but are not eligible for copying on Save As.
-function destination(raw: string) {
-  if (/[\r\n]/.test(raw)) return undefined;
-  const match = Lexer.rules.inline.gfm.link.exec(raw);
-  if (!raw.startsWith('![') || match?.[0] !== raw || !match[2]) return undefined;
-  const body = raw.slice(4 + match[1].length);
-  const angled = match[2].startsWith('<');
-  const start = raw.length - body.trimStart().length + Number(angled);
-  const src = angled ? match[2].slice(1, -1) : match[2];
-  return { start, end: start + src.length, src };
-}
-
-function eachImage(markdown: string, visit: (raw: string, href: string) => void) {
-  const altTokens = new WeakSet<Token>();
-  marked.walkTokens(marked.lexer(markdown.replace(/^\uFEFF/, ''), { gfm: true }), (token) => {
-    if (token.type !== 'image' || altTokens.has(token)) return;
-    visit(token.raw, token.href);
-    // An image nested inside another image's label only contributes alt text.
-    marked.walkTokens(token.tokens ?? [], (child) => { altTokens.add(child); });
-  });
-}
-
-export function extractLocalImageSources(markdown: string): string[] {
-  const sources = new Set<string>();
-  eachImage(markdown, (raw, href) => {
-    const span = destination(raw);
-    if (span && span.src === href && isRelativeImage(href)) sources.add(href);
-  });
-  return [...sources];
-}
-
 type ImageSpan = { src: string; start: number; end: number };
 
-function findInlineImageSpans(markdown: string, predicate: (href: string) => boolean): ImageSpan[] {
-  const candidates = new Map<string, ImageSpan>();
-  eachImage(markdown, (raw, href) => {
-    if (!predicate(href)) return;
-    const span = destination(raw);
-    if (span?.src === href) candidates.set(raw, span);
-  });
-  if (!candidates.size) return [];
-
+export function extractInlineImageSpans(markdown: string): ImageSpan[] {
+  if (!markdown.includes('![')) return [];
   // A raw image spelling can recur in code or an escaped example. Mark candidate
   // ranges in an inert copy, then use the Markdown lexer to prove each position.
   let prefix = 'inkloom-export-position-';
@@ -439,8 +394,9 @@ function findInlineImageSpans(markdown: string, predicate: (href: string) => boo
   let last = 0;
   for (const { index } of markdown.matchAll(/!\[/g)) {
     const token = tokenizer.link(markdown.slice(index));
-    const candidate = token ? candidates.get(token.raw) : undefined;
-    if (!candidate || !token) continue;
+    if (!token || /[\r\n]/.test(token.raw) || !isResolvableImage(token.href)) continue;
+    const candidate = inlineDestination(token.raw);
+    if (!candidate || candidate.src !== token.href) continue;
     const start = index + candidate.start;
     const end = index + candidate.end;
     if (start < last) continue;
@@ -453,27 +409,30 @@ function findInlineImageSpans(markdown: string, predicate: (href: string) => boo
   if (!positions.size) return [];
   probe.push(markdown.slice(last));
   const actual = new Set<string>();
-  eachImage(probe.join(''), (_raw, href) => { if (positions.has(href)) actual.add(href); });
+  visitContent(marked.lexer(probe.join('').replace(/^\uFEFF/, ''), { gfm: true }), token => {
+    if (token.type === 'image' && positions.has(token.href)) actual.add(token.href);
+  });
   return [...positions].filter(([marker]) => actual.has(marker)).map(([, span]) => span);
 }
 
-export function extractInlineImageSpans(markdown: string): ImageSpan[] {
-  return findInlineImageSpans(markdown, isResolvableImage);
+export function extractLocalImageSources(markdown: string): string[] {
+  return localImageSources(extractInlineImageSpans(markdown));
+}
+
+export function localImageSources(spans: ImageSpan[]): string[] {
+  return [...new Set(spans.map(span => span.src).filter(isRelativeImage))];
 }
 
 /** Rewrite Markdown destinations, not code examples, escaped markup, ordinary links or references. */
 export function rewriteImageDestinations(markdown: string, mapping: Readonly<Record<string, string>> | ReadonlyMap<string, string>): string {
   const lookup = (src: string): string | undefined => mapping instanceof Map ? mapping.get(src)
     : Object.hasOwn(mapping, src) ? (mapping as Readonly<Record<string, string>>)[src] : undefined;
-  const spans = findInlineImageSpans(markdown, (href) => {
-    const next = lookup(href);
-    return isResolvableImage(href) && !!next && next !== href && isRelativeImage(next);
-  });
-  if (!spans.length) return markdown;
   let last = 0;
   const result: string[] = [];
-  for (const { src, start, end } of spans) {
-    const replacement = lookup(src)!.replace(/[ ()[\]&|`]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+  for (const { src, start, end } of extractInlineImageSpans(markdown)) {
+    const next = lookup(src);
+    if (!next || next === src || !isRelativeImage(next)) continue;
+    const replacement = next.replace(/[ ()[\]&|`]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
     result.push(markdown.slice(last, start), replacement);
     last = end;
   }

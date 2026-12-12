@@ -6,9 +6,11 @@ import type { Editor } from '@tiptap/react';
 import { findTextMatches, formatReplacement, type MatchRange } from './searchMatch';
 import { smoothScrollElementTo } from './motion';
 
-const findKey = new PluginKey<DecorationSet>('inkloom-find');
 type Highlight = { matches: readonly MatchRange[]; active: number };
+const findKey = new PluginKey<DecorationSet>('inkloom-find');
 export function createRichSearchPlugin(): Plugin<DecorationSet> {
+  // Moving the selection adds just one decoration to the immutable base set.
+  let base: { matches: Highlight['matches']; doc: PMNode; set: DecorationSet } | undefined;
   return new Plugin({
     key: findKey,
     state: {
@@ -16,16 +18,26 @@ export function createRichSearchPlugin(): Plugin<DecorationSet> {
       apply(tr, previous) {
         const find = tr.getMeta(findKey) as Highlight | undefined;
         if (!find) return previous !== DecorationSet.empty && tr.docChanged ? previous.map(tr.mapping, tr.doc) : previous;
-        if (!find.matches.length) return DecorationSet.empty;
-        return DecorationSet.create(tr.doc, find.matches.flatMap((hit, i) => hit.end > hit.start && hit.end <= tr.doc.content.size
-          ? [Decoration.inline(hit.start, hit.end, { class: i === find.active ? 'search-match search-match-active' : 'search-match' })] : []));
+        if (!find.matches.length) { base = undefined; return DecorationSet.empty; }
+        const valid = (hit: MatchRange) => hit.end > hit.start && hit.end <= tr.doc.content.size;
+        if (base?.matches !== find.matches || base.doc !== tr.doc) {
+          const marks = find.matches.filter(valid).map(hit => Decoration.inline(hit.start, hit.end, { class: 'search-match' }));
+          base = { matches: find.matches, doc: tr.doc, set: DecorationSet.create(tr.doc, marks) };
+        }
+        const hit = find.matches[find.active];
+        return hit && valid(hit) ? base.set.add(tr.doc, [Decoration.inline(hit.start, hit.end, { class: 'search-match-active' })]) : base.set;
       },
     },
     props: { decorations: (state) => findKey.getState(state) },
   });
 }
 
+// The find bar owns the compiled expression. Keep only its latest complete
+// snapshot; an edit produces a different ProseMirror document immediately.
+const snapshots = new WeakMap<RegExp, { doc: PMNode; limit: number; matches: MatchRange[] }>();
 export function richTextMatches(doc: PMNode, regex: RegExp, maxMatches = 5000): { matches: MatchRange[]; truncated: boolean } {
+  const prior = snapshots.get(regex);
+  if (prior?.doc === doc && prior.limit === maxMatches) return { matches: prior.matches, truncated: false };
   const deadline = performance.now() + 25;
   const matches: MatchRange[] = [];
   let truncated = false;
@@ -50,6 +62,7 @@ export function richTextMatches(doc: PMNode, regex: RegExp, maxMatches = 5000): 
     flush();
     return false;
   });
+  if (!truncated) snapshots.set(regex, { doc, limit: maxMatches, matches });
   return { matches, truncated };
 }
 

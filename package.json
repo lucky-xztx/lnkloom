@@ -12,12 +12,14 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:properties": "vitest run editor.property",
+    "bench:editor": "vitest bench --run benchmarks/editor.bench.ts",
     "tauri": "tauri"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",
     "@tauri-apps/plugin-dialog": "^2.0.0",
-    "@tiptap/extension-code-block-lowlight": "^3.0.0",
+    "@tiptap/extension-code-block": "3.35.2",
     "@tiptap/extension-highlight": "^3.0.0",
     "@tiptap/extension-image": "3.35.2",
     "@tiptap/extension-placeholder": "^3.0.0",
@@ -51,6 +53,7 @@
     "@types/react-dom": "^19.1.0",
     "@types/turndown": "^5.0.5",
     "@vitejs/plugin-react": "^4.5.2",
+    "fast-check": "^4.11.0",
     "jsdom": "^26.1.0",
     "tailwindcss": "^4.1.10",
     "typescript": "~5.8.3",

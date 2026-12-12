@@ -4,7 +4,7 @@ import type { FileNode } from '../types/document';
 import type { EditorMode } from '../types/settings';
 import { formatForSave } from '../utils/markdown';
 import type { RichMetrics } from '../utils/docMetrics';
-import { extractDraftImageTokens, hasNonInlineDraftImage, replaceImageDestinations, richTextIssue } from '../utils/markdownCodec';
+import { inspectDraftImages, replaceImageDestinations, richTextIssue } from '../utils/markdownCodec';
 import { promoteCachedImagePreviews } from '../utils/imageCache';
 import { useSettingsStore } from './useSettingsStore';
 
@@ -282,22 +282,23 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const snapshot = get().flushRichContent();
       const { lineEnding, assetsFolderName } = useSettingsStore.getState().settings;
       const formatted = formatForSave(snapshot, prior.savedContent, lineEnding);
-      const draftTokens = isDesktop && /inkloom-draft:\/\//i.test(formatted) ? extractDraftImageTokens(formatted) : [];
-      if (draftTokens.length && hasNonInlineDraftImage(formatted)) {
+      const { tokens: draftTokens, nonInline } = isDesktop && /inkloom-draft:\/\//i.test(formatted)
+        ? inspectDraftImages(formatted) : { tokens: [], nonInline: false };
+      if (nonInline) {
         set({ notice: '检测到 HTML 或引用式写法的草稿图片，请改为普通 Markdown 图片语法后再保存。' });
         return;
       }
       let savedContent = formatted;
       let promotedMap: Record<string, string> | null = null;
-      const imageTools = as ? await import('../utils/documentExport') : null;
+      const imageTools = as && formatted.includes('![') ? await import('../utils/documentExport') : null;
       if (as || draftTokens.length) {
-        const result = imageTools
+        const spans = imageTools?.extractInlineImageSpans(formatted) ?? [];
+        const result = as
           ? await desktop.saveDocumentWithAssets(path, prior.path, formatted, draftTokens,
-            imageTools.extractLocalImageSources(formatted), assetsFolderName,
-            imageTools.extractInlineImageSpans(formatted).map(({ start, end }) => ({ start, end })))
+            imageTools?.localImageSources(spans) ?? [], assetsFolderName, spans.map(({ start, end }) => ({ start, end })))
           : await desktop.saveDocumentWithDrafts(path, formatted, draftTokens, assetsFolderName);
         savedContent = result.savedContent;
-        promotedMap = result.promotedMap;
+        if (Object.keys(result.promotedMap).length) promotedMap = result.promotedMap;
       } else {
         await desktop.saveDocument(path, savedContent);
       }

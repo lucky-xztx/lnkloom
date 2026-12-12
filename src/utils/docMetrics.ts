@@ -1,6 +1,6 @@
 import { DOMSerializer, Fragment, type Node as PMNode, type Schema } from '@tiptap/pm/model';
 import { marked } from 'marked';
-import { countWords, extractHeadings, type Heading } from './markdown';
+import { countWords, extractHeadings, visitContent, type Heading } from './markdown';
 import { hasDocumentFrontmatter, htmlToMarkdown } from './markdownCodec';
 import { sanitizeStaticHtmlPreview } from './pasteSanitizer';
 
@@ -100,7 +100,7 @@ export function computeDocumentStats(markdown: string): DocumentStats {
   let paragraphs = 0, headings = 0, codeBlocks = 0;
   // Count source characters/lines including the metadata, but do not consider YAML a prose block.
   const body = hasDocumentFrontmatter(text) ? text.replace(/^---[^\n]*\n[\s\S]*?^(?:---|\.\.\.)[ \t]*(?:\n|$)/m, '') : text;
-  marked.walkTokens(marked.lexer(body), (token) => {
+  visitContent(marked.lexer(body), (token) => {
     if (token.type === 'paragraph') paragraphs++;
     else if (token.type === 'heading') headings++;
     else if (token.type === 'code') codeBlocks++;

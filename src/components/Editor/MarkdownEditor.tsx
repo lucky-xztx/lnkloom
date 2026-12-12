@@ -1,5 +1,5 @@
 import { EditorContent, Extension, markInputRule, mergeAttributes, ReactNodeViewRenderer, useEditor, type Editor } from '@tiptap/react';
-import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+import CodeBlock from '@tiptap/extension-code-block';
 import Image from '@tiptap/extension-image';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { common, createLowlight } from 'lowlight';
@@ -75,7 +75,7 @@ const writingShortcuts = Extension.create({
 const lowlight = createLowlight(common);
 lowlight.register('dockerfile', dockerfile);
 // Unknown fence labels round-trip unchanged, without trying every grammar on each edit.
-const codeBlock = CodeBlockLowlight.extend({
+const codeBlock = CodeBlock.extend({
   addAttributes() {
     return { ...this.parent?.(), meta: { default: '', rendered: false,
       parseHTML: (element: HTMLElement) => element.querySelector(':scope > code')?.getAttribute('data-meta') ?? element.getAttribute('data-meta') ?? '',
@@ -90,16 +90,10 @@ const codeBlock = CodeBlockLowlight.extend({
   },
   addNodeView() { return ReactNodeViewRenderer(CodeBlockView); },
   addProseMirrorPlugins() {
-    // Keep CodeBlock's VS Code paste handler, but not the full-document highlight plugin.
-    const inherited = this.parent?.() ?? [];
-    return [...inherited.filter((plugin) => !(plugin as typeof plugin & { key: string }).key.startsWith('lowlight$')),
+    return [...(this.parent?.() ?? []),
       createIncrementalHighlightPlugin({ name: this.name, lowlight, defaultLanguage: null })];
   },
-}).configure({
-  // Preserve unlabeled fences; only the view falls back to plain text.
-  defaultLanguage: null,
-  lowlight,
-});
+}).configure({ defaultLanguage: null });
 
 const inkloomImage = Image.extend({
   addAttributes() {
