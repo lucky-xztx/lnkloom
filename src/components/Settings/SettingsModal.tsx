@@ -215,7 +215,7 @@ export function SettingsModal({ open, onClose, onExited, initialCategory = 'appe
                 aria-pressed={settings.codeBlockStyle === id} onClick={() => void update({ codeBlockStyle: id })}>
                 <span className="code-block code-style-preview" data-preview-style={id} aria-hidden="true">
                   <span className="code-block-tools"><span className="code-block-dots"><i /><i /><i /></span><span>TypeScript</span></span>
-                  <code><span className="hljs-keyword">const</span> title = <span className="hljs-string">'Inkloom'</span>;</code>
+                  <code><span className="hljs-keyword">const</span> n = <span className="hljs-number">1</span>;</code>
                 </span>
                 <span className="theme-label">{name}{settings.codeBlockStyle === id && <Check size={15} aria-hidden="true" />}</span><small>{note}</small>
               </button>)}</div>

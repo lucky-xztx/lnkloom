@@ -6,6 +6,7 @@ import { useSettingsStore } from '../../stores/useSettingsStore';
 import { aiDefaults, aiPresets, type AiLayoutPreset } from '../../types/settings';
 import { diagnoseLocalLayout, diffLocalLayout, formatLocalLayout } from '../../utils/localLayout';
 import { markdownToHtml } from '../../utils/markdownCodec';
+import { shortcut } from '../../utils/shortcut';
 import '../../styles/ai-layout.css';
 
 const tabs = { visual: '效果预览', diff: '改动对比', source: 'Markdown 源码' } as const;
@@ -51,6 +52,7 @@ export default function AiLayoutModal({ snapshot, onClose, onOpenAiSettings }: {
   const [tab, setTab] = useState<Tab>('visual');
   const [error, setError] = useState('');
   const ref = useRef<HTMLDialogElement>(null);
+  const output = useRef<HTMLElement>(null);
   const revision = useRef(0);
   const id = useId();
   const diagnosis = useMemo(() => diagnoseLocalLayout(snapshot.content), [snapshot.content]);
@@ -65,6 +67,9 @@ export default function AiLayoutModal({ snapshot, onClose, onOpenAiSettings }: {
     dialog?.showModal();
     return () => { revision.current += 1; dialog?.close(); };
   }, []);
+  useLayoutEffect(() => {
+    if (candidate) output.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [candidate]);
   useEffect(() => {
     if (!isDesktop) return;
     let live = true;
@@ -115,7 +120,7 @@ export default function AiLayoutModal({ snapshot, onClose, onOpenAiSettings }: {
       setError(failure instanceof Error ? failure.message : String(failure));
       return;
     }
-    useEditorStore.setState({ feedback: '已应用排版方案，按 Ctrl/⌘+Z 可一键撤销。' });
+    useEditorStore.setState({ feedback: `已应用排版方案，按 ${shortcut('Z')} 可一键撤销。` });
     close();
   }
 
@@ -148,7 +153,7 @@ export default function AiLayoutModal({ snapshot, onClose, onOpenAiSettings }: {
         {!valid && <p className="ai-message">写一点内容后即可尝试排版。</p>}
         {!withinLimit && <p className="ai-message">在线排版限 120 KiB；仍可使用离线排版。</p>}
         {waiting && <p className="ai-message" role="status">正在生成方案…取消会丢弃结果，不能撤回已发送的请求。</p>}
-        {candidate && <section className="ai-output" aria-label="排版结果">
+        {candidate && <section ref={output} className="ai-output" aria-label="排版结果">
           <ul className="ai-summary">{candidate.summary.map((line, i) => <li key={i}>{line}</li>)}</ul>
           <div className="ai-tabs" role="group" aria-label="预览视图">
             {(Object.keys(tabs) as Tab[]).map((value) => <button className="subtle-button" type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{tabs[value]}</button>)}

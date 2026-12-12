@@ -23,6 +23,8 @@ interface EditorState {
   documentId: number;
   workspace: string | null;
   tree: FileNode[];
+  refreshingWorkspace: boolean;
+  workspaceError: string | null;
   sidebarTab: SidebarTab;
   richMetrics: RichMetrics | null;
   busy: boolean;
@@ -47,6 +49,7 @@ interface EditorState {
   newDocument: () => void;
   openDocument: (path?: string) => Promise<void>;
   openWorkspace: (tab?: SidebarTab) => Promise<void>;
+  refreshWorkspace: () => Promise<void>;
   save: (auto?: boolean, as?: boolean) => Promise<void>;
   saveAs: () => Promise<void>;
   exportDocument: (format: ExportFormat) => Promise<void>;
@@ -93,10 +96,12 @@ let pendingRichContent = false;
 let replaceRichSources: ((mapping: Record<string, string>) => void) | undefined;
 let insertRichMarkdown: ((markdown: string) => boolean) | undefined;
 let replaceRichMarkdown: ((markdown: string) => boolean) | undefined;
+let workspaceRevision = 0;
 
 export const useEditorStore = create<EditorState>((set, get) => ({
   path: null, content: welcome, savedContent: welcome, dirty: false, mode: 'rich', documentId: 0,
-  workspace: null, tree: [], sidebarTab: 'files', richMetrics: null, busy: false, editingLocked: false, movingDocument: false, notice: null, feedback: null,
+  workspace: null, tree: [], refreshingWorkspace: false, workspaceError: null, sidebarTab: 'files',
+  richMetrics: null, busy: false, editingLocked: false, movingDocument: false, notice: null, feedback: null,
   async initialize(settingsReady) {
     const id = get().documentId;
     try {
@@ -230,11 +235,32 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set({ busy: true });
     try {
       const workspace = await desktop.pickWorkspace();
-      if (workspace) set({ workspace, tree: await desktop.workspaceTree(workspace), sidebarTab: tab });
+      if (workspace) {
+        const tree = await desktop.workspaceTree(workspace);
+        // Invalidate any in-flight scan, even if the same folder was reopened.
+        workspaceRevision++;
+        set({ workspace, tree, sidebarTab: tab, refreshingWorkspace: false, workspaceError: null });
+      }
     } catch (error) {
       set({ notice: message(error) });
     } finally {
       set({ busy: false });
+    }
+  },
+  async refreshWorkspace() {
+    const { workspace } = get();
+    if (!workspace) return;
+    const revision = ++workspaceRevision;
+    set({ refreshingWorkspace: true, workspaceError: null });
+    try {
+      const tree = await desktop.workspaceTree(workspace);
+      if (revision === workspaceRevision && get().workspace === workspace) set({ tree });
+    } catch (error) {
+      if (revision === workspaceRevision && get().workspace === workspace) {
+        set({ workspaceError: `刷新文件列表失败：${message(error)}` });
+      }
+    } finally {
+      if (revision === workspaceRevision) set({ refreshingWorkspace: false });
     }
   },
   saveAs() { return get().save(false, true); },
@@ -283,9 +309,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const rewrite = imageTools?.rewriteImageDestinations ?? replaceImageDestinations;
       const content = !hasEdits ? savedContent : promotedMap ? rewrite(current.content, promotedMap) : current.content;
       set({ path, savedContent, content, dirty: hasEdits && (pendingRichContent || content !== savedContent), notice: null, feedback: as ? '已另存为 Markdown 文档。' : null });
-      if (as && current.workspace && isWithinWorkspace(path, current.workspace)) {
-        const workspace = current.workspace;
-        void desktop.workspaceTree(workspace).then((tree) => { if (get().workspace === workspace) set({ tree }); }).catch(() => {});
+      if ((as || !prior.path) && current.workspace && isWithinWorkspace(path, current.workspace)) {
+        void get().refreshWorkspace();
       }
     } catch (error) {
       // Never clear the dirty flag or change paths on failure.

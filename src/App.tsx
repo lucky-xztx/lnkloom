@@ -13,6 +13,7 @@ import { useWindowMaximized, WindowControls } from './components/Window/WindowCo
 import type { SettingsCategory } from './components/Settings/SettingsModal';
 import { useEditorStore, type LayoutSnapshot } from './stores/useEditorStore';
 import { useSettingsStore, watchTransparencyPreference } from './stores/useSettingsStore';
+import { shortcut } from './utils/shortcut';
 
 const AiLayoutModal = lazy(() => import('./components/Editor/AiLayoutModal'));
 const SettingsModal = lazy(() => import('./components/Settings/SettingsModal'));
@@ -83,7 +84,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const shortcut = (event: KeyboardEvent) => {
+    const handleShortcut = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
       const e = useEditorStore.getState();
       const s = useSettingsStore.getState();
@@ -91,6 +92,14 @@ export default function App() {
       if (layout) return;
       if (key === ',' && !event.shiftKey) { event.preventDefault(); setSettingsCategory('appearance'); setSettingsOpen((open) => !open); return; }
       if (settingsOpen || settingsPresented) return;
+      if (isDesktop && !event.shiftKey && (key === 'n' || key === 'o')) {
+        event.preventDefault();
+        if (!event.repeat) {
+          if (key === 'n') e.newDocument();
+          else void e.openDocument();
+        }
+        return;
+      }
       if (key === 'l' && event.shiftKey) { event.preventDefault(); openAiLayout(); return; }
       if (key === 's') { event.preventDefault(); void (event.shiftKey ? e.saveAs() : e.save()); }
       if (key === 'p' && !event.shiftKey) { event.preventDefault(); void e.exportDocument('pdf'); }
@@ -105,28 +114,29 @@ export default function App() {
       if (key === '/') { event.preventDefault(); e.setMode(e.mode === 'rich' ? 'source' : 'rich'); }
       if (key === '\\') { event.preventDefault(); void s.update({ showSidebar: !s.settings.showSidebar }); }
     };
-    window.addEventListener('keydown', shortcut);
-    return () => window.removeEventListener('keydown', shortcut);
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
   }, [settingsOpen, settingsPresented, layout, openFind, openAiLayout]);
 
   return <div className="app-shell" data-desktop={isDesktop} data-maximized={maximized}>
     <header className="app-header" data-tauri-drag-region="deep">
       <div className="brand">
         {macTitleBar && <WindowControls platform="macos" maximized={maximized} />}
-        <button className="icon-button" aria-label="切换侧边栏" aria-pressed={showSidebar} title={'侧栏 · Ctrl/⌘ + \\'} onClick={() => void update({ showSidebar: !showSidebar })}><PanelLeft size={16} /></button>
-        <span className="brand-mark"><BookOpen size={15} /></span><span>Inkloom</span>{!isDesktop && <small>预览</small>}
+        <button className="icon-button" aria-label="切换侧边栏" aria-pressed={showSidebar} title={`切换侧边栏 · ${shortcut('\\')}`} onClick={() => void update({ showSidebar: !showSidebar })}><PanelLeft size={17} /></button>
+        <span className="brand-mark"><BookOpen size={17} /></span><span>Inkloom</span>{!isDesktop && <small>预览</small>}
       </div>
       <div className="document-title" title={editor.path ?? undefined}>{editor.dirty && <i aria-label="未保存" />}{filename}</div>
       <div className="header-end">
         <div className="header-actions" aria-label="文档工具" role="group">
-          <button className="icon-button" aria-label="新建文档" disabled={editor.busy} title="新建文档" onClick={editor.newDocument}><FilePlus2 size={17} /></button>
-          <button className="icon-button" aria-label="打开文档" disabled={editor.busy} title="打开文档" onClick={() => void editor.openDocument()}><FolderOpen size={17} /></button>
-          <button className="icon-button" aria-label="保存文档" disabled={editor.busy} title="保存 (Ctrl / ⌘ + S)" onClick={() => void editor.save()}><Save size={17} /></button>
+          <button className="icon-button" aria-label="新建文档" disabled={editor.busy} title={isDesktop ? `新建文档 · ${shortcut('N')}` : '新建文档'} onClick={editor.newDocument}><FilePlus2 size={17} /></button>
+          <button className="icon-button" aria-label="打开文档" disabled={editor.busy} title={isDesktop ? `打开文档 · ${shortcut('O')}` : '打开文档'} onClick={() => void editor.openDocument()}><FolderOpen size={17} /></button>
+          <button className="icon-button" aria-label="保存文档" disabled={editor.busy} title={`保存 · ${shortcut('S')}`} onClick={() => void editor.save()}><Save size={17} /></button>
           <FileExportMenu disabled={editor.busy} />
-          <button className="icon-button" aria-label="AI 排版" title="AI 排版 (Ctrl / ⌘ + Shift + L)" disabled={editor.busy || editor.editingLocked} onClick={openAiLayout}><Sparkles size={17} /></button>
-          <button className="icon-button" aria-label="查找与替换" aria-pressed={Boolean(find)} title="查找 / 替换 (Ctrl / ⌘ + F / H)" onClick={() => find ? closeFind() : openFind(false)}><Search size={17} /></button>
-          <button className="icon-button" aria-label="源码模式" aria-pressed={editor.mode === 'source'} title="切换源码 (Ctrl / ⌘ + /)" onClick={() => editor.setMode(editor.mode === 'rich' ? 'source' : 'rich')}><CodeXml size={18} /></button>
-          <button className="icon-button" aria-label="写作设置" title="设置 (Ctrl / ⌘ + ,)" onClick={() => openSettings()}><Settings2 size={17} /></button>
+          <span className="tool-divider" aria-hidden="true" />
+          <button className="icon-button" aria-label="AI 排版" title={`AI 排版 · ${shortcut('Shift', 'L')}`} disabled={editor.busy || editor.editingLocked} onClick={openAiLayout}><Sparkles size={17} /></button>
+          <button className="icon-button" aria-label="查找与替换" aria-pressed={Boolean(find)} title={`查找 · ${shortcut('F')}\n替换 · ${shortcut('H')}`} onClick={() => find ? closeFind() : openFind(false)}><Search size={17} /></button>
+          <button className="icon-button" aria-label="源码模式" aria-pressed={editor.mode === 'source'} title={`切换源码 · ${shortcut('/')}`} onClick={() => editor.setMode(editor.mode === 'rich' ? 'source' : 'rich')}><CodeXml size={17} /></button>
+          <button className="icon-button" aria-label="写作设置" title={`设置 · ${shortcut(',')}`} onClick={() => openSettings()}><Settings2 size={17} /></button>
         </div>
         {!macTitleBar && <WindowControls platform="windows" maximized={maximized} />}
       </div>

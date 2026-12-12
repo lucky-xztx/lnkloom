@@ -8,6 +8,7 @@ import { useSettingsStore } from '../../stores/useSettingsStore';
 import { hasDocumentFrontmatter, htmlToMarkdown } from '../../utils/markdownCodec';
 import { readEmbedSource } from '../../utils/pasteSanitizer';
 import { extractHeadings } from '../../utils/markdown';
+import { altKey, shortcut } from '../../utils/shortcut';
 
 export type MenuTarget = { editor: Editor } | { textarea: HTMLTextAreaElement };
 export type MenuPoint = { x: number; y: number };
@@ -16,7 +17,6 @@ type Action = { label: string; run: () => void | Promise<void>; shortcut?: strin
 type Group = { label: string; items: Action[] };
 type Entry = Action | Group | null;
 const edge = 8;
-const modifier = /Mac|iPhone|iPad/i.test(navigator.platform) ? '⌘' : 'Ctrl+';
 const heads = [1, 2, 3, 4, 5, 6] as const;
 
 function replaceSource(textarea: HTMLTextAreaElement, text: string, start: number, end: number, select = false) {
@@ -163,28 +163,28 @@ function buildEntries(target: MenuTarget, editLink: (editor: Editor) => void, pa
   const hasSelection = editor ? !editor.state.selection.empty : !!source && source.selectionStart !== source.selectionEnd;
 
   return [
-    { label: '剪切', shortcut: `${modifier}X`, disabled: !hasSelection, run: () => clipboard(target, 'cut') },
-    { label: '复制', shortcut: `${modifier}C`, disabled: !hasSelection, run: () => clipboard(target, 'copy') },
+    { label: '剪切', shortcut: shortcut('X'), disabled: !hasSelection, run: () => clipboard(target, 'cut') },
+    { label: '复制', shortcut: shortcut('C'), disabled: !hasSelection, run: () => clipboard(target, 'copy') },
     { label: '复制为 Markdown', run: () => clipboard(target, 'markdown') },
-    { label: '粘贴', shortcut: `${modifier}V`, run: () => editor && pasteRich ? pasteRich(editor) : clipboard(target, 'paste') },
-    ...(editor ? [{ label: '粘贴为纯文本', shortcut: `${modifier}⇧V`, run: () => clipboard(target, 'paste') }] : []),
-    { label: '全选', shortcut: `${modifier}A`, run: command((e) => { e.chain().focus().selectAll().run(); }, (field) => field.select()) },
+    { label: '粘贴', shortcut: shortcut('V'), run: () => editor && pasteRich ? pasteRich(editor) : clipboard(target, 'paste') },
+    ...(editor ? [{ label: '粘贴为纯文本', shortcut: shortcut('Shift', 'V'), run: () => clipboard(target, 'paste') }] : []),
+    { label: '全选', shortcut: shortcut('A'), run: command((e) => { e.chain().focus().selectAll().run(); }, (field) => field.select()) },
     null,
     { label: '格式', items: [
-      mark('加粗', 'bold', ['**', '**'], `${modifier}B`),
-      mark('斜体', 'italic', ['*', '*'], `${modifier}I`),
-      mark('下划线', 'underline', ['<u>', '</u>'], `${modifier}U`),
-      mark('删除线', 'strike', ['~~', '~~'], 'Alt+Shift+5'),
-      mark('高亮', 'highlight', ['==', '=='], `${modifier}⇧H`),
-      mark('上标', 'superscript', ['^', '^'], `${modifier}⇧.`),
-      mark('下标', 'subscript', ['~', '~'], `${modifier}⇧,`),
+      mark('加粗', 'bold', ['**', '**'], shortcut('B')),
+      mark('斜体', 'italic', ['*', '*'], shortcut('I')),
+      mark('下划线', 'underline', ['<u>', '</u>'], shortcut('U')),
+      mark('删除线', 'strike', ['~~', '~~'], `${altKey} + Shift + 5`),
+      mark('高亮', 'highlight', ['==', '=='], shortcut('Shift', 'H')),
+      mark('上标', 'superscript', ['^', '^'], shortcut('Shift', '.')),
+      mark('下标', 'subscript', ['~', '~'], shortcut('Shift', ',')),
       mark('行内代码', 'code', ['`', '`']),
-      { label: '插入或编辑链接…', shortcut: `${modifier}K`, run: command(editLink, chooseLinkForSource) },
+      { label: '插入或编辑链接…', shortcut: shortcut('K'), run: command(editLink, chooseLinkForSource) },
       { label: '清除格式', disabled: !editor, run: () => { editor?.chain().focus().unsetAllMarks().clearNodes().run(); } },
     ]},
     { label: '段落', items: [
-      { label: '正文', active: editor?.isActive('paragraph'), shortcut: `${modifier}0`, run: command((e) => { e.chain().focus().setParagraph().run(); }, (field) => sourceBlock(field, (text) => text.replace(/^#{1,6}\s+/, ''))) },
-      ...heads.map((level): Action => ({ label: `标题 ${level}`, active: editor?.isActive('heading', { level }), shortcut: `${modifier}${level}`,
+      { label: '正文', active: editor?.isActive('paragraph'), shortcut: shortcut('0'), run: command((e) => { e.chain().focus().setParagraph().run(); }, (field) => sourceBlock(field, (text) => text.replace(/^#{1,6}\s+/, ''))) },
+      ...heads.map((level): Action => ({ label: `标题 ${level}`, active: editor?.isActive('heading', { level }), shortcut: shortcut(level),
         run: command((e) => { e.chain().focus().setHeading({ level }).run(); }, (field) => sourceBlock(field, (text) => `${'#'.repeat(level)} ${text.replace(/^#{1,6}\s+/, '')}`)) })),
       quote, codeBlock,
       block('无序列表', 'bulletList', (e) => e.chain().focus().toggleBulletList().run(), sourceList(() => '- ')),
@@ -224,8 +224,8 @@ function buildEntries(target: MenuTarget, editLink: (editor: Editor) => void, pa
       } },
     ]},
     null,
-    ...(openAi ? [{ label: 'AI 排版…', shortcut: `${modifier}⇧L`, run: openAi }] : []),
-    { label: mode === 'rich' ? '切换到源码' : '切换到所见即所得', shortcut: `${modifier}/`, run: () => setMode(mode === 'rich' ? 'source' : 'rich') },
+    ...(openAi ? [{ label: 'AI 排版…', shortcut: shortcut('Shift', 'L'), run: openAi }] : []),
+    { label: mode === 'rich' ? '切换到源码' : '切换到所见即所得', shortcut: shortcut('/'), run: () => setMode(mode === 'rich' ? 'source' : 'rich') },
     { label: '专注模式', active: settings.focusMode, run: () => update({ focusMode: !settings.focusMode }) },
     { label: '打字机模式', active: settings.typewriterMode, run: () => update({ typewriterMode: !settings.typewriterMode }) },
   ];

@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { isDesktop } from '../../bridge/tauri';
 import { useEditorStore, type ExportFormat } from '../../stores/useEditorStore';
+import { shortcut } from '../../utils/shortcut';
 
 export function FileExportMenu({ disabled }: { disabled: boolean }) {
   const button = useRef<HTMLButtonElement>(null);
@@ -10,11 +11,11 @@ export function FileExportMenu({ disabled }: { disabled: boolean }) {
   const [open, setOpen] = useState(false);
   const exportFormat = (format: ExportFormat) => void useEditorStore.getState().exportDocument(format);
   const items = [
-    { title: '另存为 Markdown…', shortcut: 'Ctrl/⌘+⇧S', run: () => void useEditorStore.getState().saveAs() },
+    { title: '另存为 Markdown…', shortcut: shortcut('Shift', 'S'), run: () => void useEditorStore.getState().saveAs() },
     { title: '导出 HTML…', run: () => exportFormat('html') },
     { title: '导出 Word (.docx)…', run: () => exportFormat('docx'), disabled: !isDesktop },
     { title: '导出纯文本 (.txt)…', run: () => exportFormat('txt') },
-    { title: '打印 / 另存为 PDF…', shortcut: 'Ctrl/⌘+P', run: () => exportFormat('pdf') },
+    { title: '打印 / 另存为 PDF…', shortcut: shortcut('P'), run: () => exportFormat('pdf') },
   ];
   useLayoutEffect(() => {
     if (!open) return;

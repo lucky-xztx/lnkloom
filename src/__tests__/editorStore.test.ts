@@ -178,6 +178,55 @@ describe('另存和导出', () => {
   });
 });
 
+describe('工作区文件列表', () => {
+  const workspace = '/notes';
+  const file = { path: '/notes/new.md', name: 'new.md', isDir: false, children: [] };
+
+  it('仅在首次保存到工作区时更新文件列表，晚到的旧扫描不能移除新文件', async () => {
+    flags.desktop = true;
+    useEditorStore.setState({ workspace, path: null, content: '新文档', dirty: true });
+    let finish!: () => void;
+    const tree = vi.spyOn(desktop, 'workspaceTree')
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve([]); }))
+      .mockResolvedValue([file]);
+    vi.spyOn(desktop, 'pickSavePath').mockResolvedValue(file.path);
+    vi.spyOn(desktop, 'saveDocument').mockResolvedValue();
+    const pending = editor().refreshWorkspace();
+    expect(editor()).toMatchObject({ refreshingWorkspace: true, busy: false });
+    await editor().save();
+    finish();
+    await pending;
+    expect(editor()).toMatchObject({ path: file.path, tree: [file], dirty: false, refreshingWorkspace: false });
+    editor().setContent('后续修改');
+    await editor().save(true);
+    expect(tree).toHaveBeenCalledTimes(2);
+  });
+
+  it('刷新失败保留文件树，重试时即使磁盘文件已删除也不影响未保存的文稿', async () => {
+    useEditorStore.setState({ workspace, tree: [file], path: file.path, dirty: true, feedback: '文档提示' });
+    const tree = vi.spyOn(desktop, 'workspaceTree').mockRejectedValueOnce(new Error('目录不可读')).mockResolvedValueOnce([]);
+    await editor().refreshWorkspace();
+    expect(tree).toHaveBeenCalledWith(workspace);
+    expect(editor()).toMatchObject({ tree: [file], refreshingWorkspace: false, workspaceError: expect.stringContaining('目录不可读'), notice: null });
+    await editor().refreshWorkspace();
+    expect(editor()).toMatchObject({ tree: [], workspaceError: null, path: file.path, content: '# 原文', dirty: true, feedback: '文档提示' });
+  });
+
+  it('切换工作区后忽略旧文件夹迟到的错误', async () => {
+    useEditorStore.setState({ workspace, tree: [file] });
+    let fail!: () => void;
+    vi.spyOn(desktop, 'pickWorkspace').mockResolvedValue('/other');
+    vi.spyOn(desktop, 'workspaceTree')
+      .mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error('旧文件夹失效')); }))
+      .mockResolvedValueOnce([]);
+    const pending = editor().refreshWorkspace();
+    await editor().openWorkspace();
+    fail();
+    await pending;
+    expect(editor()).toMatchObject({ workspace: '/other', tree: [], refreshingWorkspace: false, workspaceError: null, notice: null });
+  });
+});
+
 describe('工作区替换', () => {
   const workspace = '/notes';
   const path = '/notes/active.md';

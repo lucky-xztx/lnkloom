@@ -87,9 +87,12 @@ export function WorkspaceSearch({ request }: { request?: WorkspaceSearchRequest 
   }
   function toggle(key: 'caseSensitive' | 'wholeWord' | 'useRegex') { setOptions((previous) => ({ ...previous, [key]: !previous[key] })); }
 
-  if (!workspace || !isDesktop) return <div className="sidebar-empty">
-    <Search size={20} /><p>{isDesktop ? '打开工作区文件夹后，可以查找或替换其中的 Markdown 文档。' : '工作区搜索需要桌面版。浏览器预览可以在当前文档查找。'}</p>
-    {isDesktop && <button type="button" className="subtle-button" onClick={() => void useEditorStore.getState().openWorkspace('search')}>打开文件夹</button>}
+  if (!workspace || !isDesktop) return <div className="sidebar-body ink-panel-in">
+    <div className="sidebar-empty">
+      <Search size={22} /><strong>工作区搜索</strong>
+      <p>{isDesktop ? '打开文件夹后，可查找或替换其中的 Markdown 文档内容。' : '跨文件搜索需要桌面版。预览时可用顶栏查找当前文档。'}</p>
+      {isDesktop && <button type="button" className="accent-button" disabled={busy} onClick={() => void useEditorStore.getState().openWorkspace('search')}>打开文件夹</button>}
+    </div>
   </div>;
   return <div className="workspace-search">
     <input ref={input} aria-label="工作区查找内容" placeholder="搜索 Markdown 文件…" value={options.query} spellCheck={false}
