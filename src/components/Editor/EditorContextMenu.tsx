@@ -1,7 +1,8 @@
 import { DOMSerializer } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/react';
 import { Check, ChevronRight } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useSurfaceMotion } from '../ui/useSurfaceMotion';
 import { createPortal } from 'react-dom';
 import { useEditorStore } from '../../stores/useEditorStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
@@ -236,13 +237,15 @@ function focusTarget(target: MenuTarget) {
   else if (target.textarea.isConnected) target.textarea.focus({ preventScroll: true });
 }
 
-export function EditorContextMenu({ target, point, onClose, onEditLink, onPasteRich, onAiLayout }: {
-  target: MenuTarget; point: MenuPoint; onClose: () => void; onEditLink: (editor: Editor) => void; onPasteRich?: (editor: Editor) => Promise<void>; onAiLayout?: () => void;
+export function EditorContextMenu({ target, point, open, onExited, onClose, onEditLink, onPasteRich, onAiLayout }: {
+  open: boolean; onExited: () => void;
+  target: MenuTarget; point: MenuPoint; onClose: () => void; onEditLink: (editor: Editor) => void; onPasteRich?: (editor: Editor) => Promise<void>; onAiLayout?: (from?: DOMRect) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const submenu = useRef<HTMLDivElement>(null);
   const anchor = useRef<HTMLButtonElement | null>(null);
   const [group, setGroup] = useState<Group | null>(null);
+  const origin = useMemo(() => new DOMRect(point.x, point.y), [point]);
   const entries = buildEntries(target, onEditLink, onPasteRich, onAiLayout);
 
   useLayoutEffect(() => {
@@ -252,6 +255,7 @@ export function EditorContextMenu({ target, point, onClose, onEditLink, onPasteR
     menu.style.top = `${Math.max(edge, Math.min(point.y, window.innerHeight - menu.offsetHeight - edge))}px`;
     menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   }, [point]);
+  useSurfaceMotion(root, origin, open, onExited);
 
   useLayoutEffect(() => {
     const menu = submenu.current;
@@ -274,9 +278,10 @@ export function EditorContextMenu({ target, point, onClose, onEditLink, onPasteR
     return () => { window.removeEventListener('pointerdown', dismiss); window.removeEventListener('resize', onClose); };
   }, [onClose]);
 
-  function run(action: Action) {
+  function run(action: Action, button: HTMLButtonElement) {
     focusTarget(target);
     onClose();
+    if (onAiLayout && action.run === onAiLayout) return onAiLayout(button.getBoundingClientRect());
     try {
       Promise.resolve(action.run()).catch(() => useEditorStore.getState().showNotice('操作未完成。如果剪贴板访问被限制，请使用系统快捷键。'));
     } catch {
@@ -303,13 +308,13 @@ export function EditorContextMenu({ target, point, onClose, onEditLink, onPasteR
   }
 
   const actionButton = (item: Action) => <button key={item.label} role={item.active === undefined ? 'menuitem' : 'menuitemcheckbox'}
-    aria-checked={item.active} type="button" disabled={item.disabled} onClick={() => run(item)}>
+    aria-checked={item.active} type="button" disabled={item.disabled} onClick={event => run(item, event.currentTarget)}>
     <span className="context-check">{item.active && <Check size={13} />}</span><span>{item.label}</span>
     <kbd>{item.shortcut}</kbd>
   </button>;
 
   return createPortal(<>
-    <div className="editor-context-menu" ref={root} role="menu" aria-label="编辑器快捷菜单" onKeyDown={(event) => keys(event, false)}>
+    <div inert={!open} className="editor-context-menu" ref={root} role="menu" aria-label="编辑器快捷菜单" onKeyDown={(event) => keys(event, false)}>
       {entries.map((entry, index) => !entry ? <div className="context-divider" key={index} role="separator" />
         : 'items' in entry ? <button type="button" key={entry.label} role="menuitem" aria-haspopup="menu" aria-expanded={group?.label === entry.label}
           onPointerEnter={(event) => { anchor.current = event.currentTarget; setGroup(entry); }}
@@ -317,7 +322,7 @@ export function EditorContextMenu({ target, point, onClose, onEditLink, onPasteR
           <span className="context-check" /><span>{entry.label}</span><ChevronRight size={13} />
         </button> : <div className="context-row" key={entry.label} onPointerEnter={() => setGroup(null)}>{actionButton(entry)}</div>)}
     </div>
-    {group && <div ref={submenu} className="editor-context-menu" role="menu" aria-label={group.label} onKeyDown={(event) => keys(event, true)}>
+    {open && group && <div ref={submenu} className="editor-context-menu context-submenu" role="menu" aria-label={group.label} onKeyDown={(event) => keys(event, true)}>
       {group.items.map(actionButton)}
     </div>}
   </>, document.body);

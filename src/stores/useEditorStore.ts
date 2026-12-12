@@ -4,11 +4,11 @@ import type { FileNode } from '../types/document';
 import type { EditorMode } from '../types/settings';
 import { formatForSave } from '../utils/markdown';
 import type { RichMetrics } from '../utils/docMetrics';
-import { extractDraftImageTokens, hasNonInlineDraftImage, replaceImageDestinations, richTextSupported } from '../utils/markdownCodec';
+import { extractDraftImageTokens, hasNonInlineDraftImage, replaceImageDestinations, richTextIssue } from '../utils/markdownCodec';
 import { promoteCachedImagePreviews } from '../utils/imageCache';
 import { useSettingsStore } from './useSettingsStore';
 
-export const unsupportedNotice = '此文档含暂不支持的富文本语法，请在源码模式编辑。';
+const sourceNotice = (issue: string) => `${issue}。已保留源码，修改后可切回富文本。`;
 
 type SidebarTab = 'files' | 'outline' | 'search';
 export type ExportFormat = 'html' | 'docx' | 'txt' | 'pdf';
@@ -56,11 +56,10 @@ interface EditorState {
   applyWorkspaceReplace: (workspace: string, planToken: string, replacement: string) => Promise<WorkspaceReplaceResult | null>;
 }
 
-function replacement(path: string | null, content: string, documentId: number) {
-  const preferred = useSettingsStore.getState().settings.defaultMode;
-  const fallback = preferred === 'rich' && !richTextSupported(content);
-  return { path, content, savedContent: content, dirty: false, mode: fallback ? 'source' as const : preferred,
-    documentId: documentId + 1, richMetrics: null, feedback: null, notice: fallback ? unsupportedNotice : null };
+function replacement(path: string | null, content: string, documentId: number, preferred = useSettingsStore.getState().settings.defaultMode) {
+  const issue = preferred === 'rich' ? richTextIssue(content) : null;
+  return { path, content, savedContent: content, dirty: false, mode: issue ? 'source' as const : preferred,
+    documentId: documentId + 1, richMetrics: null, feedback: null, notice: issue ? sourceNotice(issue) : null };
 }
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -157,7 +156,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (!get().canApplyLayout(snapshot)) throw new Error(layoutStaleNotice);
     if (!markdown.trim() || markdown === snapshot.content) return;
     if (snapshot.mode === 'rich') {
-      if (!richTextSupported(markdown)) throw new Error('此方案含富文本无法无损呈现的语法。请关闭预览，在源码模式重新排版。');
+      const issue = richTextIssue(markdown);
+      if (issue) throw new Error(`排版方案${issue}。请调整方案或在源码模式重新排版。`);
       if (!replaceRichMarkdown?.(markdown)) throw new Error('编辑器暂时不能应用排版，请重试。');
       get().flushRichContent();
       return;
@@ -199,8 +199,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   setMode(mode) {
     if (mode === get().mode || get().editingLocked) return;
     if (mode === 'source') get().flushRichContent();
-    if (mode === 'rich' && !richTextSupported(get().content)) {
-      set({ notice: unsupportedNotice });
+    const issue = mode === 'rich' ? richTextIssue(get().content) : null;
+    if (issue) {
+      set({ notice: sourceNotice(issue) });
       return;
     }
     set({ mode, richMetrics: null, notice: null });
@@ -363,7 +364,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         try {
           const payload = await desktop.readDocument(before.path);
           if (get().documentId === before.documentId && !get().dirty) {
-            set({ ...replacement(payload.path, payload.content, before.documentId), mode: before.mode === 'source' || !richTextSupported(payload.content) ? 'source' : 'rich' });
+            set(replacement(payload.path, payload.content, before.documentId, before.mode));
           } else reloadNotice = ' 当前文档仍有编辑，未覆盖缓冲。';
         } catch { reloadNotice = ' 当前文档重新读取失败，请手动重开。'; }
       }

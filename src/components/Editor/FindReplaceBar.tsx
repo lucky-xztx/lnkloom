@@ -1,12 +1,13 @@
 import { ChevronDown, ChevronRight, ChevronUp, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useSurfaceMotion } from '../ui/useSurfaceMotion';
 import type { Editor } from '@tiptap/react';
 import { useEditorStore } from '../../stores/useEditorStore';
 import { compileSearchPattern, defaultSearch, findTextMatches, formatReplacement, type MatchRange } from '../../utils/searchMatch';
 import { replaceRichMatches, revealRichMatch, richTextMatches, showRichMatches } from '../../utils/richSearchPlugin';
 
-export interface FindRequest { replace: boolean; revision: number }
-interface Props { request: FindRequest; onClose: () => void; editor?: Editor; textarea?: HTMLTextAreaElement }
+export interface FindRequest { replace: boolean; revision: number; origin?: RefObject<HTMLButtonElement | null> }
+interface Props { request: FindRequest; open?: boolean; onExited?: () => void; onClose: () => void; editor?: Editor; textarea?: HTMLTextAreaElement }
 const empty: { matches: MatchRange[]; truncated: boolean } = { matches: [], truncated: false };
 
 function selectedText(editor?: Editor, textarea?: HTMLTextAreaElement) {
@@ -27,7 +28,9 @@ function selectedText(editor?: Editor, textarea?: HTMLTextAreaElement) {
   if (query.trim() && !/[\r\n\u2028\u2029]/.test(query)) return { start, query };
 }
 
-export function FindReplaceBar({ request, onClose, editor, textarea }: Props) {
+export function FindReplaceBar({ request, open = true, onExited, onClose, editor, textarea }: Props) {
+  const bar = useRef<HTMLDivElement>(null);
+  useSurfaceMotion(bar, request.origin ?? null, open, () => onExited?.());
   const input = useRef<HTMLInputElement>(null);
   const lastRequest = useRef<FindRequest | null>(null);
   const [options, setOptions] = useState(defaultSearch);
@@ -155,7 +158,7 @@ export function FindReplaceBar({ request, onClose, editor, textarea }: Props) {
     setSeek(key === 'wholeWord' ? results.matches[selected]?.start ?? 'first' : 'first');
     setOptions((previous) => ({ ...previous, [key]: !previous[key] }));
   };
-  return <div className="find-replace-bar" role="search" aria-label="当前文档查找与替换" onKeyDown={(event) => {
+  return <div ref={bar} inert={!open} className="find-replace-bar" role="search" aria-label="当前文档查找与替换" onKeyDown={(event) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
   }}>

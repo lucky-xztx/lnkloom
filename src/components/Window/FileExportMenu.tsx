@@ -4,11 +4,13 @@ import { createPortal } from 'react-dom';
 import { isDesktop } from '../../bridge/tauri';
 import { useEditorStore, type ExportFormat } from '../../stores/useEditorStore';
 import { shortcut } from '../../utils/shortcut';
+import { useRetained, useSurfaceMotion } from '../ui/useSurfaceMotion';
 
 export function FileExportMenu({ disabled }: { disabled: boolean }) {
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const [present, release] = useRetained(open || null);
   const exportFormat = (format: ExportFormat) => void useEditorStore.getState().exportDocument(format);
   const items = [
     { title: '另存为 Markdown…', shortcut: shortcut('Shift', 'S'), run: () => void useEditorStore.getState().saveAs() },
@@ -33,6 +35,7 @@ export function FileExportMenu({ disabled }: { disabled: boolean }) {
     window.addEventListener('resize', resize);
     return () => { document.removeEventListener('pointerdown', outside, true); window.removeEventListener('resize', resize); };
   }, [open]);
+  useSurfaceMotion(panel, button, open, release);
   function close(restore: boolean) {
     setOpen(false);
     if (restore) button.current?.focus({ preventScroll: true });
@@ -52,7 +55,7 @@ export function FileExportMenu({ disabled }: { disabled: boolean }) {
     <button ref={button} className="icon-button file-export-button" aria-label="另存与导出" aria-haspopup="menu" aria-expanded={open} type="button"
       title="另存与导出" disabled={disabled} onClick={() => setOpen((value) => !value)}
       onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); } }}><FileOutput size={16} /><ChevronDown size={9} /></button>
-    {open && createPortal(<div role="menu" aria-label="另存与导出选项" className="editor-context-menu file-export-menu" ref={panel} onKeyDown={keys}>
+    {present && createPortal(<div inert={!open} role="menu" aria-label="另存与导出选项" className="editor-context-menu file-export-menu" ref={panel} onKeyDown={keys}>
       {items.map((item) => <button key={item.title} type="button" role="menuitem" disabled={disabled || item.disabled}
         title={item.disabled ? 'Word 导出需要桌面版' : undefined} onClick={() => { close(true); item.run(); }}>
         <span>{item.title}</span><kbd>{item.shortcut}</kbd>

@@ -53,6 +53,39 @@ afterEach(() => {
 });
 
 describe('混排 Markdown 编辑', () => {
+  it('技术标签只显示原文，支持就地修改和切换编号任务，保存后可再打开', async () => {
+    const md = [
+      '在<configuration></configuration>之间添加 <input type="text"/>，<strong style="color:red">注意</strong>。',
+      '4. [ ] 编写\n5. 普通项\n6. [x] 完成',
+      '![旧图](file:///D:/notes/old.png)',
+      '[备用]: https://example.org "参考"',
+    ].join('\n\n');
+    vi.spyOn(desktop, 'initialDocument').mockResolvedValue({ path: 'sample.md', content: md });
+    const read = vi.spyOn(desktop, 'readLocalImage');
+    await useEditorStore.getState().initialize();
+    expect(useEditorStore.getState()).toMatchObject({ mode: 'rich', notice: null, dirty: false });
+    const { container } = render(<MarkdownEditor />);
+    await screen.findByText('<configuration>');
+    expect(container.querySelector('configuration,input[type="text"],img[src]')).toBeNull();
+    expect(container.querySelector('strong [data-color="red"],[data-color="red"] strong')?.textContent).toBe('注意');
+    expect(read).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('<input type="text"/>'));
+    fireEvent.change(screen.getByLabelText('标签原文'), { target: { value: '<input type="radio"/>' } });
+    fireEvent.click(screen.getByText('应用'));
+    fireEvent.click(screen.getAllByRole('checkbox', { name: '有序任务完成状态' })[0]);
+    act(() => useEditorStore.getState().setMode('source'));
+    const saved = useEditorStore.getState().content;
+    expect(saved).toMatch(/4\. +\[x\] 编写\s+5\. +普通项\s+6\. +\[x\] 完成/);
+    for (const part of ['<configuration></configuration>', '<input type="radio"/>', '[备用]: https://example.org "参考"', 'file:///D:/notes/old.png']) expect(saved).toContain(part);
+    act(() => useEditorStore.getState().setMode('rich'));
+    await screen.findByText('<input type="radio"/>');
+    expect(container.querySelectorAll('ol[start="4"] .ordered-task input:checked')).toHaveLength(2);
+    expect(container.querySelector('strong [data-color="red"],[data-color="red"] strong')?.textContent).toBe('注意');
+    const exported = await markdownToStandaloneHtml(saved, '示例');
+    expect(exported).toContain('&lt;configuration&gt;');
+    expect(exported).not.toMatch(/<input|<configuration|data-raw|file:\/\/\/|example\.org/i);
+  });
+
   it('直接打开并渲染新节点，编辑旁边内容后安全往返', async () => {
     vi.spyOn(desktop, 'initialDocument').mockResolvedValue({ path: 'demo.md', content: markdown });
     const createObjectURL = vi.fn(() => 'blob:https://preview.invalid/demo');
@@ -112,10 +145,11 @@ describe('混排 Markdown 编辑', () => {
   });
 
   it('活动脚本仍保持源码编辑，手工转换也不会生成可运行网页', async () => {
-    const unsafe = '<iframe src="https://example.com" srcdoc="<script>bad</script>"></iframe>';
+    const unsafe = '# 示例\r\n\r\n<iframe src="https://example.com" srcdoc="<script>bad</script>"></iframe>';
     vi.spyOn(desktop, 'initialDocument').mockResolvedValue({ path: 'unsafe.md', content: unsafe });
     await useEditorStore.getState().initialize();
     expect(useEditorStore.getState()).toMatchObject({ mode: 'source', content: unsafe, dirty: false });
+    expect(useEditorStore.getState().notice).toContain('第 3 行：HTML');
     expect(markdownToHtml(unsafe)).not.toMatch(/<script|<iframe|\ssrcdoc=/i);
     expect(readEmbedSource(`${web}<script>bad</script>`)).toBeNull();
     const cleaned = sanitizeStaticHtmlPreview('<table><tr><td colspan="2" onclick="bad()">safe</td></tr></table><img src="https://bad.invalid/a" alt="image"><svg onload="bad()"></svg><a href="jav&#x61;script:bad()">visible</a>');

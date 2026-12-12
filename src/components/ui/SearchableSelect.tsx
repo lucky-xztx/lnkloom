@@ -2,6 +2,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { normalizeQuery, prepareSearchItems, scorePreparedMatch } from '../../utils/fuzzySearch';
+import { useRetained, useSurfaceMotion } from './useSurfaceMotion';
 
 export type SelectOption = {
   value: string;
@@ -42,6 +43,7 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
+  const [present, release] = useRetained(open || null);
   const [inputText, setInputText] = useState('');
   const [filtering, setFiltering] = useState(false);
   const [active, setActive] = useState(0);
@@ -49,13 +51,13 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
   const [scrollRow, setScrollRow] = useState(0);
   const current = options.find((option) => option.value === value);
   const currentLabel = current?.label ?? value;
-  const dialog = open ? trigger.current?.closest('dialog') : null;
+  const dialog = present ? trigger.current?.closest('dialog') : null;
   const term = filtering ? inputText.trim() : '';
 
   // Don't index the closed language picker on every code block in the document.
-  const index = useMemo(() => open ? prepareSearchItems(options) : [], [open, options]);
+  const index = useMemo(() => present ? prepareSearchItems(options) : [], [present, options]);
   const results = useMemo(() => {
-    if (!open) return [];
+    if (!present) return [];
     const query = normalizeQuery(term);
     const filtered = query ? index.map((item) => ({ option: item.option, score: scorePreparedMatch(query, item) }))
       .filter(({ score }) => score > 0).sort((a, b) => b.score - a.score).map(({ option }) => option) : [...options];
@@ -63,7 +65,7 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
       filtered.push({ value: term, label: customLabel(term) });
     }
     return filtered;
-  }, [allowCustom, canUseCustom, customLabel, index, open, options, term]);
+  }, [allowCustom, canUseCustom, customLabel, index, present, options, term]);
   const focused = Math.max(0, Math.min(active, results.length - 1));
   const activeId = open && results.length ? `${listId}-${focused}` : undefined;
   const virtual = results.length > 60;
@@ -75,12 +77,13 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
   if (virtual && focused < first) rows.unshift(focused);
   else if (virtual && focused >= last) rows.push(focused);
 
-  const close = useCallback(() => {
-    setOpen(false);
+  const close = useCallback(() => setOpen(false), []);
+  useSurfaceMotion(popup, trigger, open, () => {
+    release();
     setFiltering(false);
     setPosition(null);
     setScrollRow(0);
-  }, []);
+  }, !!position || !open);
 
   function show() {
     setInputText(currentLabel);
@@ -216,7 +219,7 @@ export function SearchableSelect({ value, options, onChange, ariaLabel, searchab
       <span className="searchable-chevron" aria-hidden="true" onMouseDown={(event) => event.preventDefault()}
         onClick={(event) => { event.stopPropagation(); if (open) close(); else show(); }}><ChevronDown size={12} /></span>
     </div>
-    {open && createPortal(<div ref={popup} className="searchable-popover" data-dialog={Boolean(dialog)} data-above={position?.above} data-positioned={Boolean(position)}
+    {present && createPortal(<div inert={!open} ref={popup} className="searchable-popover" data-dialog={Boolean(dialog)} data-above={position?.above} data-positioned={Boolean(position)}
       style={position ? { left: position.left, top: position.top, width: position.width, maxHeight: position.maxHeight } : { opacity: 0 }}
       onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
       <div id={listId} ref={list} role="listbox" className="searchable-list" aria-label={ariaLabel}

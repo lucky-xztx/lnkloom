@@ -1,4 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useSurfaceMotion, type Origin } from '../ui/useSurfaceMotion';
 import { ScanText, Sparkles, X } from 'lucide-react';
 import { ai, isDesktop, type AiKeyStatus, type AiLayoutResult } from '../../bridge/tauri';
 import { layoutStaleNotice, useEditorStore, type LayoutSnapshot } from '../../stores/useEditorStore';
@@ -38,8 +39,8 @@ export function layoutPreviewHtml(markdown: string): string {
   return template.innerHTML;
 }
 
-export default function AiLayoutModal({ snapshot, onClose, onOpenAiSettings }: {
-  snapshot: LayoutSnapshot; onClose: () => void; onOpenAiSettings: () => void;
+export default function AiLayoutModal({ snapshot, origin, onClose, onOpenAiSettings }: {
+  snapshot: LayoutSnapshot; origin?: RefObject<Origin>; onClose: () => void; onOpenAiSettings: () => void;
 }) {
   const settings = useSettingsStore((state) => state.settings);
   const { aiProvider: provider, aiBaseUrl: baseUrl, aiModel: model } = settings;
@@ -52,6 +53,7 @@ export default function AiLayoutModal({ snapshot, onClose, onOpenAiSettings }: {
   const [tab, setTab] = useState<Tab>('visual');
   const [error, setError] = useState('');
   const ref = useRef<HTMLDialogElement>(null);
+  const [exit, setExit] = useState<'settings' | 'editor' | null>(null);
   const output = useRef<HTMLElement>(null);
   const revision = useRef(0);
   const id = useId();
@@ -67,6 +69,7 @@ export default function AiLayoutModal({ snapshot, onClose, onOpenAiSettings }: {
     dialog?.showModal();
     return () => { revision.current += 1; dialog?.close(); };
   }, []);
+  useSurfaceMotion(ref, origin ?? null, !exit, exit === 'settings' ? onOpenAiSettings : onClose);
   useLayoutEffect(() => {
     if (candidate) output.current?.scrollIntoView?.({ block: 'nearest' });
   }, [candidate]);
@@ -80,8 +83,7 @@ export default function AiLayoutModal({ snapshot, onClose, onOpenAiSettings }: {
 
   function close(settings = false) {
     ++revision.current;
-    ref.current?.close();
-    if (settings) onOpenAiSettings(); else onClose();
+    setExit(settings ? 'settings' : 'editor');
   }
 
   async function generate(remote: boolean) {
@@ -121,12 +123,12 @@ export default function AiLayoutModal({ snapshot, onClose, onOpenAiSettings }: {
       return;
     }
     useEditorStore.setState({ feedback: `已应用排版方案，按 ${shortcut('Z')} 可一键撤销。` });
-    close();
+    onClose();
   }
 
   return <dialog ref={ref} className="ai-layout-modal" aria-labelledby={`${id}-title`}
     onCancel={(event) => { event.preventDefault(); close(); }} onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
-    <div className="ai-layout-shell">
+    <div className="ai-layout-shell" inert={!!exit}>
       <header className="ai-layout-header">
         <span className="ai-layout-icon"><Sparkles size={20} aria-hidden="true" /></span>
         <div><h2 id={`${id}-title`}>AI 排版</h2><p>先看方案，再决定是否替换当前文档。</p></div>

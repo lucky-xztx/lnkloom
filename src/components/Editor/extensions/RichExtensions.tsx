@@ -18,6 +18,31 @@ function useEditable(editor: NodeViewProps['editor']): boolean {
 }
 const mayEdit = (editor: NodeViewProps['editor']) => !editor.isDestroyed && editor.isEditable && !useEditorStore.getState().editingLocked;
 
+function SourceFragment({ node, editor, updateAttributes }: NodeViewProps) {
+  const raw = String(node.attrs.raw);
+  const editable = useEditable(editor);
+  const [draft, setDraft] = useState<string | null>(null);
+  const label = node.isInline ? '标签原文' : '引用定义';
+  function apply() {
+    if (draft?.trim() && mayEdit(editor)) {
+      updateAttributes({ raw: draft });
+      setDraft(null);
+    }
+  }
+  return <NodeViewWrapper as={node.isInline ? 'span' : 'div'} contentEditable={false} className="source-fragment">
+    {draft === null ? <button type="button" className="fragment-text" title={`编辑${label}`} disabled={!editable} onClick={() => setDraft(raw)}>{raw}</button>
+      : <span className="rich-node-edit" onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === 'Escape') { event.stopPropagation(); setDraft(null); }
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); apply(); }
+      }}>
+        <textarea autoFocus aria-label={label} rows={node.isInline ? 2 : 3} value={draft} onChange={(event) => setDraft(event.currentTarget.value)} spellCheck={false} />
+        <button type="button" className="rich-node-button" disabled={!editable || !draft.trim()} onClick={apply}>应用</button>
+        <button type="button" className="rich-node-button" onClick={() => setDraft(null)}>取消</button>
+      </span>}
+  </NodeViewWrapper>;
+}
+
 function RawView({ node, editor, updateAttributes }: NodeViewProps) {
   const type = node.type.name;
   const inline = node.isInline;
@@ -174,7 +199,22 @@ const rawAtom = (name: string, kind: string, inline = false) => Node.create({
   },
   parseHTML() { return [{ tag: `${inline ? 'span' : 'div'}[data-type="${kind}"]` }]; },
   renderHTML({ node, HTMLAttributes }) { return [inline ? 'span' : 'div', { ...HTMLAttributes, 'data-type': kind }, node.attrs.raw]; },
-  addNodeView() { return ReactNodeViewRenderer(RawView); },
+  addNodeView() { return ReactNodeViewRenderer(kind === 'source-fragment' ? SourceFragment : RawView); },
+});
+
+function OrderedTaskView({ node, editor, updateAttributes }: NodeViewProps) {
+  const editable = useEditable(editor);
+  return <NodeViewWrapper as="span" className="ordered-task" contentEditable={false}>
+    <input type="checkbox" aria-label="有序任务完成状态" disabled={!editable} checked={node.attrs.checked}
+      onChange={(event) => { if (mayEdit(editor)) updateAttributes({ checked: event.currentTarget.checked }); }} />
+  </NodeViewWrapper>;
+}
+const OrderedTask = Node.create({
+  name: 'orderedTask', inline: true, group: 'inline', atom: true,
+  addAttributes() { return { checked: { default: false, parseHTML: (el: HTMLElement) => el.dataset.checked === 'true' } }; },
+  parseHTML() { return [{ tag: 'span[data-type="ordered-task"]' }]; },
+  renderHTML({ node }) { return ['span', { 'data-type': 'ordered-task', 'data-checked': String(node.attrs.checked) }]; },
+  addNodeView() { return ReactNodeViewRenderer(OrderedTaskView); },
 });
 
 const mathNode = (inline: boolean) => Node.create({
@@ -241,5 +281,6 @@ const TextAlign = Extension.create({
 });
 
 export const richFormatExtensions = [rawAtom('frontmatter', 'frontmatter'), mathNode(false), mathNode(true), Callout, Details, DetailsSummary,
+  rawAtom('literalTag', 'source-fragment', true), rawAtom('referenceDefinition', 'source-fragment'), OrderedTask,
   footnote(true), footnote(false), rawAtom('embedBlock', 'embed-block'), rawAtom('rawHtml', 'raw-html'), rawAtom('htmlComment', 'html-comment'),
   rawAtom('htmlCommentInline', 'html-comment', true), Kbd, TextColor, TextAlign];

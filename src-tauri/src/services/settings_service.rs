@@ -150,7 +150,8 @@ mod tests {
             fs::write(
                 &path,
                 serde_json::json!({
-                    "theme": old, "frameRateLimit": "bad", "assetsFolderName": "CON.png"
+                    "theme": old, "frameRateLimit": "bad", "assetsFolderName": "CON.png",
+                    "motionStyle": "bad", "typingEffect": "bad"
                 })
                 .to_string(),
             )
@@ -158,14 +159,19 @@ mod tests {
             let state = load_settings(dir.path()).unwrap();
             assert_eq!(state.theme, new);
             assert_eq!(state.frame_rate_limit, "auto");
+            assert_eq!(state.motion_style, "standard");
+            assert_eq!(state.typing_effect, "off");
             assert_eq!(state.assets_folder_name, "assets");
             assert!(state.temp_data_dir.is_empty());
         }
         fs::write(&path, serde_json::json!({
-            "frameRateLimit": "30", "assetsFolderName": "  图片 材料  ", "tempDataDir": "  ./example  "
+            "frameRateLimit": "30", "assetsFolderName": "  图片 材料  ", "tempDataDir": "  ./example  ",
+            "motionStyle": "fluid", "typingEffect": "glow"
         }).to_string()).unwrap();
         let state = load_settings(dir.path()).unwrap();
         assert_eq!(state.frame_rate_limit, "30");
+        assert_eq!(state.motion_style, "fluid");
+        assert_eq!(state.typing_effect, "glow");
         assert_eq!(state.assets_folder_name, "图片 材料");
         assert_eq!(state.temp_data_dir, "./example");
     }

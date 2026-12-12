@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { animateWithFrameCap, measureDisplayRefreshRate } from '../utils/motion';
+import { animateWithFrameCap, measureDisplayRefreshRate, watchScrollbars } from '../utils/motion';
+import { advanceSpring, driveSpring } from '../utils/spring';
 
 let scheduled = new Map<number, FrameRequestCallback>();
 let id = 0;
@@ -17,7 +18,78 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+describe('可打断的弹簧过渡', () => {
+  it('不同刷新率在同一时刻位置、速度一致，细腻档有轻微回弹', () => {
+    const sample = (hz: number) => {
+      const state = { position: 0, velocity: 0 };
+      for (let i = 0; i < hz / 4; i++) advanceSpring(state, 1, 1 / hz, 19, .72);
+      return state;
+    };
+    const slow = sample(60);
+    const fast = sample(144);
+    expect(slow.position).toBeGreaterThan(1);
+    expect(slow.position).toBeLessThan(1.05);
+    expect(slow.position).toBeCloseTo(fast.position, 8);
+    expect(slow.velocity).toBeCloseTo(fast.velocity, 8);
+  });
+
+  it('中途折返继承速度，旧回调不会卸载重新打开的面板', () => {
+    const state = { position: 0, velocity: 0 };
+    const exit = vi.fn();
+    const paint = vi.fn();
+    let now = performance.now();
+    const first = driveSpring(state, 1, paint, { style: 'fluid' });
+    advance(now + 24); advance(now + 48); advance(now + 72);
+    first?.();
+    const mid = { ...state };
+    now = performance.now();
+    const close = driveSpring(state, 0, paint, { style: 'fluid', closing: true, done: exit });
+    expect(state).toEqual(mid);
+    advance(now + 8);
+    expect(state.position).toBeGreaterThan(mid.position);
+    for (let t = 16; t <= 96; t += 8) advance(now + t);
+    expect(state.position).toBeLessThan(mid.position);
+    close?.();
+    now = performance.now();
+    driveSpring(state, 1, paint, { style: 'fluid' });
+    for (let t = 0; t <= 900; t += 16) advance(now + t);
+    expect(exit).not.toHaveBeenCalled();
+    expect(state).toEqual({ position: 1, velocity: 0 });
+    expect(scheduled.size).toBe(0);
+  });
+});
+
 describe('应用动效帧步进', () => {
+  it('嵌套区域只显示自身的滚动条，重新滚动会打断淡出，卸载时清理', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const container = document.createElement('div');
+    const child = document.createElement('textarea');
+    container.append(child);
+    document.body.append(container);
+    const stop = watchScrollbars();
+    try {
+      child.dispatchEvent(new Event('scroll'));
+      expect(child.hasAttribute('data-scrolling')).toBe(true);
+      expect(container.hasAttribute('data-scrolling')).toBe(false);
+      vi.advanceTimersByTime(550);
+      advance(0); advance(100);
+      container.dispatchEvent(new Event('scroll'));
+      child.dispatchEvent(new Event('scroll'));
+      advance(350);
+      expect(child.hasAttribute('data-scrolling')).toBe(true);
+      vi.advanceTimersByTime(550);
+      advance(600); advance(900);
+      expect(document.querySelector('[data-scrolling]')).toBeNull();
+      child.dispatchEvent(new Event('scroll'));
+    } finally {
+      stop();
+      container.remove();
+      vi.useRealTimers();
+    }
+    expect(child.hasAttribute('data-scrolling')).toBe(false);
+    expect(scheduled.size).toBe(0);
+  });
+
   it.each([['auto', 12], ['60', 6], ['30', 3]] as const)('档位 %s 在 120 Hz 帧输入下限步进', (limit, expected) => {
     const onFrame = vi.fn(); const onComplete = vi.fn();
     animateWithFrameCap({ durationMs: 100, limit, onFrame, onComplete });

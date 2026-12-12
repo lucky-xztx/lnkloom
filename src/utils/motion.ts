@@ -22,7 +22,7 @@ export function animateWithFrameCap({ durationMs, onFrame, onComplete, limit = c
   function tick(now: number) {
     start ??= now;
     const elapsed = now - start;
-    if (prefersReducedMotion() || elapsed >= durationMs) {
+    if (prefersReducedMotion() || currentLimit() === 'off' || elapsed >= durationMs) {
       onFrame(1); onComplete?.(); return;
     }
     // Sub-millisecond timestamp rounding should not halve a matching display cadence.
@@ -34,6 +34,48 @@ export function animateWithFrameCap({ durationMs, onFrame, onComplete, limit = c
   }
   frame = requestAnimationFrame(tick);
   return () => cancelAnimationFrame(frame);
+}
+
+// Scroll doesn't bubble. Track the actual scroller so nested panes fade independently.
+export function watchScrollbars() {
+  const active = new Map<HTMLElement, { timer: number; stop?: () => void }>();
+  function hide(element: HTMLElement) {
+    element.removeAttribute('data-scrolling');
+    element.style.removeProperty('--ink-scroll-opacity');
+    active.delete(element);
+  }
+  function scroll(event: Event) {
+    const element = event.target === document ? document.scrollingElement : event.target;
+    if (!(element instanceof HTMLElement)) return;
+    const state = active.get(element) ?? { timer: 0 };
+    window.clearTimeout(state.timer);
+    if (state.stop) {
+      state.stop();
+      state.stop = undefined;
+      element.style.removeProperty('--ink-scroll-opacity');
+    }
+    if (!active.has(element)) {
+      active.set(element, state);
+      element.setAttribute('data-scrolling', '');
+    }
+    state.timer = window.setTimeout(() => {
+      if (!element.isConnected || document.documentElement.dataset.motionStyle === 'subtle') return hide(element);
+      state.stop = animateWithFrameCap({
+        durationMs: 240,
+        onFrame: p => element.style.setProperty('--ink-scroll-opacity', String(1 - p)),
+        onComplete: () => hide(element),
+      });
+    }, 520);
+  }
+  document.addEventListener('scroll', scroll, { capture: true, passive: true });
+  return () => {
+    document.removeEventListener('scroll', scroll, true);
+    for (const [element, state] of active) {
+      window.clearTimeout(state.timer);
+      state.stop?.();
+      hide(element);
+    }
+  };
 }
 
 const pendingScrolls = new WeakMap<HTMLElement, () => void>();

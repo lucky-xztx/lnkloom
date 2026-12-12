@@ -70,6 +70,10 @@ function fragment(markdown: string): HTMLTemplateElement {
         node.prepend(head);
         break;
       }
+      case 'source-fragment':
+        if (node.localName === 'span') node.replaceWith(document.createTextNode(raw ?? ''));
+        else node.remove();
+        break;
       case 'raw-html': node.innerHTML = sanitizeStaticHtmlPreview(raw ?? ''); node.removeAttribute('data-raw'); break;
       case 'embed-block': {
         const embed = readEmbedSource(raw ?? '');
@@ -226,7 +230,7 @@ export async function buildPrintBody(markdown: string, resolveImage?: ResolveExp
     }
   }
   for (const link of root.content.querySelectorAll('a[href]')) link.setAttribute('rel', 'noopener noreferrer');
-  for (const item of root.content.querySelectorAll('li[data-type="taskItem"]')) {
+  for (const item of root.content.querySelectorAll('li[data-checked]')) {
     const marker = document.createElement('span');
     marker.className = 'export-task-mark';
     marker.textContent = item.getAttribute('data-checked') === 'true' ? '☑ ' : '☐ ';
@@ -367,7 +371,7 @@ export function markdownToPlainText(markdown: string): string {
       case 'codeBlock': result.push(block.text); break;
       case 'listItem': {
         const indent = '  '.repeat(block.level);
-        const marker = block.checked !== undefined ? `- [${block.checked ? 'x' : ' '}] ` : block.ordered ? `${block.number ?? 1}. ` : '- ';
+        const marker = (block.ordered ? `${block.number ?? 1}. ` : '- ') + (block.checked !== undefined ? `[${block.checked ? 'x' : ' '}] ` : '');
         const [first, ...rest] = text(block.runs).split('\n');
         result.push(`${indent}${marker}${first}`, ...rest.map((line) => `\n${indent}${' '.repeat(marker.length)}${line}`));
         break;

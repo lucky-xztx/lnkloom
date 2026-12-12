@@ -86,8 +86,12 @@ describe('设置状态', () => {
   it('迁移旧主题与动效设置；不覆盖原来的默认磨砂主题', async () => {
     localStorage.setItem('inkloom.preview.settings', JSON.stringify({ theme: 'miuix-liquid-dark', frameRateLimit: 'unsupported', assetsFolderName: '../outside' }));
     await useSettingsStore.getState().load();
-    expect(useSettingsStore.getState().settings).toMatchObject({ theme: 'liquid-glass-dark', frameRateLimit: 'auto', assetsFolderName: 'assets' });
-    await useSettingsStore.getState().update({ frameRateLimit: '30' });
+    expect(useSettingsStore.getState().settings).toMatchObject({ theme: 'liquid-glass-dark', frameRateLimit: 'auto', assetsFolderName: 'assets',
+      motionStyle: 'standard', typingEffect: 'off' });
+    await useSettingsStore.getState().update({ frameRateLimit: '30', motionStyle: 'fluid', typingEffect: 'ripple' });
+    await useSettingsStore.getState().load();
+    expect(useSettingsStore.getState().settings.typingEffect).toBe('ripple');
+    expect(document.documentElement.dataset.motionStyle).toBe('fluid');
     expect(document.documentElement.dataset.motion).toBe('30');
     expect(localStorage.getItem('inkloom.startup.motion')).toBe('30');
   });

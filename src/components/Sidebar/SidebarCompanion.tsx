@@ -4,6 +4,7 @@ import { formatQuoteMarkdown, getDailyQuoteIndex, writingQuotes } from '../../da
 import { useEditorStore } from '../../stores/useEditorStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { PomodoroSettings } from '../Settings/PomodoroSettings';
+import { useRetained, useSurfaceMotion } from '../ui/useSurfaceMotion';
 import { pomodoroPhases, usePomodoro } from './usePomodoro';
 import '../../styles/pomodoro.css';
 
@@ -30,10 +31,12 @@ function DeskPet({ visible, pomodoro }: { visible: boolean; pomodoro: ReturnType
   const [reaction, setReaction] = useState<Mood | null>(null);
   const [reply, setReply] = useState(0);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [present, release] = useRetained(optionsOpen && visible || null);
   const popoverId = useId();
   const gear = useRef<HTMLButtonElement>(null);
   const playPause = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
+  useSurfaceMotion(popover, gear, optionsOpen && visible, release);
   const close = useRef<HTMLButtonElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const running = status === 'running';
@@ -116,7 +119,7 @@ function DeskPet({ visible, pomodoro }: { visible: boolean; pomodoro: ReturnType
       <button type="button" className="pet-button" aria-label="抚摸墨灵小猫" title="抚摸墨灵小猫" onClick={() => { setReply(nextReply.current++ % replies.length); react('petted', 2600); }}><Cat reaction={reaction} focusing={running && phase === 'focus'} /></button>
       <p aria-live="polite">{caption}</p>
     </div>
-    {visible && optionsOpen && <div ref={popover} id={popoverId} role="dialog" aria-label="番茄钟快捷设置" className="pomodoro-popover">
+    {present && <div inert={!optionsOpen || !visible} ref={popover} id={popoverId} role="dialog" aria-label="番茄钟快捷设置" className="pomodoro-popover">
       <div className="companion-heading"><strong>番茄钟</strong>
         <button ref={close} type="button" className="icon-button" aria-label="关闭番茄钟快捷设置" title="关闭" onClick={() => { setOptionsOpen(false); gear.current?.focus(); }}><X size={14} /></button>
       </div>

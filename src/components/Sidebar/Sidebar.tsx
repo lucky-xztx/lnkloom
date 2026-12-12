@@ -11,6 +11,7 @@ import { smoothScrollElementTo } from '../../utils/motion';
 import { shortcut } from '../../utils/shortcut';
 import { WorkspaceSearch, type WorkspaceSearchRequest } from './WorkspaceSearch';
 import { SidebarCompanion } from './SidebarCompanion';
+import { useSpringTrack } from '../ui/useSurfaceMotion';
 
 const FileTree = memo(function FileTreeView({ nodes, path }: { nodes: FileNode[]; path: string | null }) {
   return <ul className="file-tree">{nodes.map((node) => <li key={node.path}>
@@ -99,9 +100,11 @@ export function Sidebar({ open, searchRequest }: { open: boolean; searchRequest?
   const content = useEditorStore((state) => open && state.sidebarTab === 'outline' && (state.mode === 'source' || !state.richMetrics) ? state.content : '');
   const headings = useMemo(() => richHeadings ?? (open && sidebarTab === 'outline' ? extractHeadings(content) : []), [richHeadings, open, content, sidebarTab]);
   const workspaceName = workspace?.split(/[/\\]/).filter(Boolean).at(-1) ?? workspace;
-  return <div className="sidebar-shell" data-open={open} inert={!open} aria-hidden={!open}>
+  const reveal = useSpringTrack<HTMLDivElement>(Number(open), 1.1);
+  const tabs = useSpringTrack<HTMLDivElement>(['files', 'outline', 'search'].indexOf(sidebarTab));
+  return <div ref={reveal} className="sidebar-shell" data-open={open} inert={!open} aria-hidden={!open}>
   <aside className="sidebar" aria-label="文档导航">
-    <div className="sidebar-tabs" aria-label="导航类型">
+    <div ref={tabs} className="sidebar-tabs" aria-label="导航类型">
       <button aria-pressed={sidebarTab === 'files'} onClick={() => setSidebarTab('files')}><Folder size={15} /> 文件</button>
       <button aria-pressed={sidebarTab === 'outline'} onClick={() => setSidebarTab('outline')}><ListTree size={15} /> 大纲</button>
       <button aria-pressed={sidebarTab === 'search'} onClick={() => setSidebarTab('search')}><Search size={15} /> 搜索</button>

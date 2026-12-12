@@ -26,13 +26,18 @@ describe('Markdown 转换', () => {
     expect(htmlToMarkdown('<ul data-type="taskList"><li data-type="taskItem" data-checked="true"><label><input type="checkbox" checked></label><div><p>完成</p></div></li></ul>')).toContain('[x] 完成');
   });
 
-  it('为不完整支持的语法保留源码模式', () => {
+  it('允许技术文档中的标签和引用定义，但不加载不安全的图片', () => {
     expect(richTextSupported('# 普通标题\n\n- [x] 完成')).toBe(true);
     expect(richTextSupported('| a | b |\n| --- | --- |\n| 1 | 2 |')).toBe(true);
     expect(richTextSupported('<!-- 注释 -->')).toBe(true);
     expect(richTextSupported('[引用][a]\n\n[a]: https://example.com')).toBe(true);
-    expect(richTextSupported('[unused]: https://example.com "标题"')).toBe(false);
-    expect(richTextSupported('外部 <custom-element>保留</custom-element>')).toBe(false);
+    for (const sample of ['[unused]: https://example.com "标题"', '外部 <custom-element>保留</custom-element>',
+      '在<configuration></configuration>中间添加', '组件 <router-link to=""> 和 <input type="radio"/>、<school/>、<!Doctype html>',
+      '示例 <strong class="example">内层**强调**</strong>',
+      '```{.python #id}\nprint("hello")\n```']) {
+      expect(richTextSupported(sample)).toBe(true);
+      expect(htmlToMarkdown(markdownToHtml(sample, true), true)).toBe(sample);
+    }
     expect(richTextSupported('![本地图像](./assets/img.png)')).toBe(true);
     expect(richTextSupported('![不安全](data:image/svg+xml;base64,AAAA)')).toBe(false);
   });
@@ -240,11 +245,14 @@ describe('Markdown 转换', () => {
     const back = htmlToMarkdown(html, true);
     expect(back).toMatch(/普通\n\n- +\[x\] 完成\n- +\[ \] 未完成\n\n- +普通二/);
     expect(richTextSupported(md)).toBe(true);
-    expect(richTextSupported('1. [x] 有序任务')).toBe(false);
+    const ordered = '4. [x] 有序任务\n5. 普通项\n6. [ ] 继续';
+    expect(richTextSupported(ordered)).toBe(true);
+    expect(htmlToMarkdown(markdownToHtml(ordered, true), true).replace(/\. +/g, '. ')).toBe(ordered);
   });
 
   it('安全保留超出加载范围的本地路径，但绝不生成图像 URL', () => {
-    const examples = [String.raw`C:\Users\demo\a.png`, String.raw`\images\a.png`, 'C:/photos/a.png', '/photos/a.png', '../a.png'];
+    const examples = [String.raw`C:\Users\demo\a.png`, String.raw`\images\a.png`, 'C:/photos/a.png', '/photos/a.png', '../a.png',
+      'file:///D:/old%20notes/图片.png'];
     for (const path of examples) {
       const md = `![旧图](${path})`;
       expect(isOutOfScopeLocalImageSrc(path)).toBe(true);
@@ -289,8 +297,13 @@ describe('Markdown 转换', () => {
     const refs = '[链接][url] 和 ![图][IMG]\n\n[url]: https://example.com "标题"\n[img]: ./assets/one.png';
     expect(richTextSupported(refs)).toBe(true);
     expect(htmlToMarkdown(markdownToHtml(refs))).toBe('[链接](https://example.com "标题") 和 ![图](./assets/one.png)');
-    expect(richTextSupported(`${refs}\n[unused]: https://example.com`)).toBe(false);
-    expect(richTextSupported(`${refs}\n[URL]: https://other.example.com`)).toBe(false);
+    for (const extra of ['[unused]: https://example.com', '[URL]: https://other.example.com']) {
+      const sample = `${refs}\n${extra}`;
+      expect(richTextSupported(sample)).toBe(true);
+      const back = htmlToMarkdown(markdownToHtml(sample, true), true);
+      expect(back).toContain('[链接](https://example.com "标题")');
+      expect(back).toContain(extra);
+    }
     expect(richTextSupported('![图][x]\n\n[x]: ../outside.png')).toBe(true);
     expect(richTextSupported('![图](./assets/%2e%2e/outside.png)')).toBe(false);
     expect(richTextSupported('[文本][x]\n\n[x]: javascript:alert(1)')).toBe(false);

@@ -39,6 +39,9 @@ export function isOutOfScopeLocalImageSrc(value: string): boolean {
   if (/[\p{Cc}<>]/u.test(value)) return false;
   const path = value.trim();
   if (!path || networkPath.test(path) || isDangerousUrl(path)) return false;
+  // Older editors store absolute paths as file URLs. Preserve the spelling,
+  // but never turn a file URL (or a network share) into an image request.
+  if (/^file:\/\/\/(?![\\/])[^\\]+$/i.test(path)) return true;
   const drive = /^[a-z]:/i.test(path);
   const rest = drive ? path.slice(2) : path;
   return !!rest && !rest.includes(':') && (drive || /^[/\\]/.test(path) || path.split(/[/\\]/).includes('..'));
@@ -187,6 +190,24 @@ function findDetails(src: string): { raw: string; open: boolean; summary: string
 }
 
 const richExtensions: TokenizerAndRendererExtension[] = [
+  {
+    name: 'inkloom-definition', level: 'block',
+    tokenizer(src, tokens) {
+      // Let Marked handle paragraph continuations and footnotes normally.
+      if (!/^ {0,3}\[/.test(src) || ['paragraph', 'text'].includes(tokens.at(-1)?.type ?? '')) return;
+      const def = this.lexer.options.tokenizer?.def(src);
+      if (!def) return;
+      const links = this.lexer.tokens.links;
+      const duplicate = Object.hasOwn(links, def.tag);
+      if (!duplicate) links[def.tag] = { href: def.href, title: def.title };
+      return { type: 'inkloom-definition', raw: def.raw, tag: def.tag, duplicate, used: references(this.lexer) };
+    },
+    renderer(token) {
+      // The first definition of an actual link is already serialized inline.
+      if (!token.duplicate && token.used.has(token.tag)) return '';
+      return block('source-fragment', attr('data-raw', token.raw.replace(/\n+$/, '')));
+    },
+  },
   inlineFormat('mark', /(?<!=)==(?!=)/u, /^==([^=\s](?:[^=\n]*?[^=\s])?)==(?!=)/u),
   inlineFormat('sup', /(?<!\^)\^(?!\^)/u, /^\^([^\^\s](?:[^\^\n]*?[^\^\s])?)\^(?!\^)/u),
   inlineFormat('sub', /(?<!~)~(?!~)/u, /^~([^~\s](?:[^~\n]*?[^~\s])?)~(?!~)/u),
@@ -300,18 +321,21 @@ const richExtensions: TokenizerAndRendererExtension[] = [
   },
   {
     name: 'inkloom-inline-color', level: 'inline', childTokens: ['tokens'],
-    start(src) { return src.search(/<(?:span|font)\s/i); },
+    start(src) { return src.search(/<(?:span|font|strong|b)\s/i); },
     tokenizer(src) {
-      const match = /^(<(span|font)(?=\s)(?:"[^"]*"|'[^']*'|[^'">])+>)([^\n]*?)<\/\2\s*>/i.exec(src);
-      if (!match || /<(?:span|font)(?=\s|>)/i.test(match[3])) return;
+      const match = /^(<(span|font|strong|b)(?=\s)(?:"[^"]*"|'[^']*'|[^'">])+>)([^\n]*?)<\/\2\s*>/i.exec(src);
+      if (!match || /<(?:span|font|strong|b)(?=\s|>)/i.test(match[3])) return;
       const el = inspectTag(`${match[1]}</${match[2]}>`);
       if (!el) return;
       const legacy = el.localName === 'font';
       if (!onlyAttributes(el, legacy ? ['color'] : ['style'])) return;
       const color = safeTextColor((legacy ? el.getAttribute('color') : layoutValue(el, 'color')) ?? '');
-      if (color) return { type: 'inkloom-inline-color', raw: match[0], color, tokens: this.lexer.inlineTokens(match[3]) };
+      if (color) return { type: 'inkloom-inline-color', raw: match[0], color, bold: /^(strong|b)$/.test(el.localName), tokens: this.lexer.inlineTokens(match[3]) };
     },
-    renderer(token) { return `<span${attr('data-color', token.color)}>${this.parser.parseInline(token.tokens ?? [])}</span>`; },
+    renderer(token) {
+      const span = `<span${attr('data-color', token.color)}>${this.parser.parseInline(token.tokens ?? [])}</span>`;
+      return token.bold ? `<strong>${span}</strong>` : span;
+    },
   },
   {
     name: 'inkloom-aligned-text', level: 'block', childTokens: ['tokens'],
@@ -335,11 +359,11 @@ const richExtensions: TokenizerAndRendererExtension[] = [
 // disappear: a consumed first definition may normalize to an inline link, but an
 // unused or duplicate definition still belongs to the source document.
 const baseTokenizer = new Tokenizer();
-const referenceUsage = new WeakMap<Lexer['tokens'], { used: Set<string>; duplicate: boolean }>();
+const referenceUsage = new WeakMap<Lexer['tokens'], Set<string>>();
 function references(lexer: Lexer) {
   let state = referenceUsage.get(lexer.tokens);
   if (!state) {
-    state = { used: new Set(), duplicate: false };
+    state = new Set<string>();
     referenceUsage.set(lexer.tokens, state);
   }
   return state;
@@ -359,7 +383,6 @@ const markdownParser = new Marked({
     def(src) {
       const token = baseTokenizer.def.call(this, src);
       if (token) {
-        if (Object.hasOwn(this.lexer.tokens.links, token.tag)) references(this.lexer).duplicate = true;
         const source = this.rules.block.def.exec(src)?.[2]?.replace(/^<([^>]*)>$/, '$1');
         // Marked unescapes punctuation in destinations. A doubled leading
         // backslash in a definition must not become a single local root.
@@ -371,7 +394,7 @@ const markdownParser = new Marked({
       const token = baseTokenizer.reflink.call(this, src, links);
       if (token?.type === 'link' || token?.type === 'image') {
         const match = this.rules.inline.reflink.exec(src) ?? this.rules.inline.nolink.exec(src);
-        if (match) references(this.lexer).used.add((match[2] || match[1]).toLowerCase().replace(/[ \t\n]+/g, ' '));
+        if (match) references(this.lexer).add((match[2] || match[1]).toLowerCase().replace(/[ \t\n]+/g, ' '));
       }
       return token;
     },
@@ -410,6 +433,10 @@ function classifyHtml(token: Tokens.HTML | Tokens.Tag) {
     const embed = readEmbedSource(raw);
     if (embed) return { kind: 'embed' as const, raw, embed };
     if (!hasUnsafeActiveHtml(raw)) return { kind: 'raw' as const, raw };
+  } else if (!hasUnsafeActiveHtml(raw) && !/\sstyle\s*=/i.test(raw)) {
+    // Technical prose often discusses XML, Vue components or HTML controls.
+    // Display the literal spelling without handing the tag to the browser.
+    return { kind: 'literal' as const, raw };
   }
   return { kind: 'unsupported' as const, raw };
 }
@@ -419,18 +446,31 @@ function fenceInfo(value?: string) {
   return { language, meta };
 }
 
-export function richTextSupported(markdown: string): boolean {
+export function richTextIssue(markdown: string): string | null {
   const { tokens } = lexMarkdown(markdown);
-  const used = referenceUsage.get(tokens);
-  let supported = !used?.duplicate && Object.keys(tokens.links).every((name) => used?.used.has(name));
+  let issue: string | null = null;
+  const altText = new WeakSet<Token>();
   markdownParser.walkTokens(tokens, (token) => {
-    if (token.type === 'image' && !markdownImageLocation(token as Tokens.Image)) supported = false;
-    if (token.type === 'link' && !safeUrl(token.href, false)) supported = false;
-    if (token.type === 'html' && classifyHtml(token as Tokens.HTML).kind === 'unsupported') supported = false;
-    if (token.type === 'list' && token.ordered && token.items.some((item: Tokens.ListItem) => item.task)) supported = false;
-    if (token.type === 'code' && token.lang && !safeFenceLanguage.test(fenceInfo(token.lang).language)) supported = false;
+    if (issue || altText.has(token)) return;
+    if (token.type === 'image') {
+      markdownParser.walkTokens(token.tokens ?? [], (child) => { altText.add(child); });
+      if (!markdownImageLocation(token as Tokens.Image)) issue = '图片地址无效或不允许加载';
+    }
+    if (token.type === 'link' && !safeUrl(token.href, false)) issue = '链接地址无效或协议不受支持';
+    if (token.type === 'html' && classifyHtml(token as Tokens.HTML).kind === 'unsupported') {
+      issue = hasUnsafeActiveHtml(token.raw) ? 'HTML 含脚本、事件属性或不安全地址' : 'HTML 标签含无法保留的属性或样式';
+    }
+    if (issue) {
+      const source = markdown.replace(/\r\n?/g, '\n');
+      const offset = source.indexOf(token.raw);
+      if (offset >= 0 && offset === source.lastIndexOf(token.raw)) issue = `第 ${source.slice(0, offset).split('\n').length} 行：${issue}`;
+    }
   });
-  return supported;
+  return issue;
+}
+
+export function richTextSupported(markdown: string): boolean {
+  return richTextIssue(markdown) === null;
 }
 
 function imageAltText(tokens: Token[]): string {
@@ -447,16 +487,32 @@ function imageAltText(tokens: Token[]): string {
 export function markdownToHtml(markdown: string, editorContent = false): string {
   const { tokens, yaml } = lexMarkdown(markdown);
   const renderer = new Renderer();
+  const tagPairs = new Map<string, boolean[]>();
   renderer.code = ({ lang, text }) => {
     const { language, meta } = fenceInfo(lang);
     const label = safeFenceLanguage.test(language) ? attr('class', `language-${language}`) : '';
     const source = editorContent ? text : `${text.replace(/\n$/, '')}\n`;
-    return `<pre><code${label}${label && meta ? attr('data-meta', meta) : ''}>${escapeHtml(source)}</code></pre>\n`;
+    const info = label ? meta : lang?.trim();
+    return `<pre><code${label}${info ? attr('data-meta', info) : ''}>${escapeHtml(source)}</code></pre>\n`;
   };
   renderer.html = (token) => {
     const html = classifyHtml(token);
+    // A decorated opener such as <strong class="example"> is source text.
+    // Keep its closing tag as text too, including around nested bold marks.
+    if (html.kind === 'inline' || html.kind === 'literal') {
+      const tag = /^<(\/?)([a-z]+)(?=\s|>)/i.exec(html.raw);
+      if (tag && safeInlineTag.test(`</${tag[2]}>`) && !/\/>$/.test(html.raw)) {
+        const name = tag[2].toLowerCase();
+        const stack = tagPairs.get(name) ?? [];
+        if (!tag[1]) {
+          stack.push(html.kind === 'literal');
+          tagPairs.set(name, stack);
+        } else if (stack.pop()) return editorContent ? inline('source-fragment', attr('data-raw', html.raw)) : escapeHtml(html.raw);
+      }
+    }
     switch (html.kind) {
       case 'inline': return html.raw;
+      case 'literal': return editorContent ? inline('source-fragment', attr('data-raw', html.raw)) : escapeHtml(html.raw);
       case 'image': return token.block ? `<p>${imageHtml(html.image)}</p>\n` : imageHtml(html.image);
       case 'raw': return block('raw-html', attr('data-raw', html.raw));
       case 'embed': return block('embed-block', attr('data-raw', html.raw) + attr('data-kind', html.embed.kind) + attr('data-src', html.embed.src) + attr('data-title', html.embed.title));
@@ -472,6 +528,15 @@ export function markdownToHtml(markdown: string, editorContent = false): string 
     const alt = imageAltText(token.tokens ?? []) || textEntities(token.text);
     const location = markdownImageLocation(token);
     return location ? imageHtml({ ...location, alt, title: token.title ? textEntities(token.title) : null, width: null }) : escapeHtml(alt);
+  };
+  renderer.listitem = function (item) {
+    if (!item.task) return Renderer.prototype.listitem.call(this, item);
+    // Ordered tasks share the same <ol> with ordinary items. An inline
+    // checkbox keeps the list's start value, numbering and nesting intact.
+    const checked = attr('data-checked', String(Boolean(item.checked)));
+    const marker = inline('ordered-task', checked);
+    const body = this.parser.parse(item.tokens, Boolean(item.loose));
+    return `<li${checked}>${body.startsWith('<p>') ? `<p>${marker}${body.slice(3)}` : marker + body}</li>\n`;
   };
   renderer.list = function (list) {
     if (list.ordered || !list.items.some((item) => item.task)) return Renderer.prototype.list.call(this, list);
@@ -498,7 +563,7 @@ export function markdownToHtml(markdown: string, editorContent = false): string 
     const key = node.localName === 'img' ? 'src' : 'href';
     if (!safeUrl(node.getAttribute(key) ?? '', key === 'src')) node.removeAttribute(key);
   }
-  // Ordered tasks stay source-only, but do not introduce controls in previews.
+  // Previews must never contain live form controls.
   for (const checkbox of root.content.querySelectorAll('input')) checkbox.remove();
   return root.innerHTML;
 }
@@ -579,7 +644,7 @@ const wrappedBlock = (content: string): string => `\n\n${content}\n\n`;
 function serializeFence(code: Element): string {
   const label = code.getAttribute('class')?.match(/(?:^|\s)language-(\S+)/)?.[1] ?? '';
   const language = safeFenceLanguage.test(label) ? label : '';
-  const meta = language ? (code.getAttribute('data-meta') ?? '').replace(/[\r\n]/g, ' ').trim() : '';
+  const meta = (code.getAttribute('data-meta') ?? '').replace(/[\r\n]/g, ' ').trim();
   const text = (code.textContent ?? '').replace(/\n$/, '');
   const delimiter = meta.includes('`') ? '~' : '`';
   let size = 3;
@@ -587,7 +652,7 @@ function serializeFence(code: Element): string {
     size = Math.max(size, match.trimStart().length + 1);
   }
   const fence = delimiter.repeat(size);
-  return wrappedBlock(`${fence}${language}${meta ? ` ${meta}` : ''}\n${text}${text ? '\n' : ''}${fence}`);
+  return wrappedBlock(`${fence}${[language, meta].filter(Boolean).join(' ')}\n${text}${text ? '\n' : ''}${fence}`);
 }
 
 const markdownRules = new TurndownService({
@@ -627,7 +692,7 @@ markdownRules.addRule('fence-info', {
   replacement: (_, node) => serializeFence(node.firstElementChild!),
 });
 
-const sourceAtoms = new Set(['frontmatter', 'raw-html', 'embed-block', 'html-comment', 'math-block', 'math-inline', 'footnote-ref']);
+const sourceAtoms = new Set(['frontmatter', 'raw-html', 'embed-block', 'html-comment', 'source-fragment', 'math-block', 'math-inline', 'footnote-ref']);
 markdownRules.addRule('source-atoms', {
   filter: (node) => sourceAtoms.has(node.dataset.type ?? ''),
   replacement: (_, node) => {
@@ -637,7 +702,7 @@ markdownRules.addRule('source-atoms', {
     switch (node.dataset.type) {
       case 'frontmatter': return wrappedBlock(`---\n${raw ? `${raw}\n` : ''}---`);
       case 'raw-html': case 'embed-block': return wrappedBlock(raw);
-      case 'html-comment': return node.localName === 'span' ? raw : wrappedBlock(raw);
+      case 'source-fragment': case 'html-comment': return node.localName === 'span' ? raw : wrappedBlock(raw);
       case 'math-block': return wrappedBlock(`$$\n${tex}\n$$`);
       case 'math-inline': return `$${tex}$`;
       case 'footnote-ref': return footnoteId.test(id) ? `[^${id}]` : '';
@@ -720,6 +785,12 @@ markdownRules.addRule('gfm-table', {
 
 export function htmlToMarkdown(html: string, editorContent = false): string {
   const root = template(html);
+  for (const task of root.content.querySelectorAll('span[data-type="ordered-task"]')) {
+    const marker = document.createElement('input');
+    marker.type = 'checkbox';
+    marker.defaultChecked = task.getAttribute('data-checked') === 'true';
+    task.replaceWith(marker);
+  }
   if (editorContent) {
     // The editor stores the exact body; the serialization rule removes one
     // presentation newline, so supply it without trimming a real blank line.

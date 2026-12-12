@@ -1,16 +1,19 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { effectiveFrameRateLimit, measureDisplayRefreshRate, prefersReducedMotion } from '../../utils/motion';
-import { Check, CodeXml, Palette, PenLine, SlidersHorizontal, Sparkles, Type, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { measureDisplayRefreshRate, prefersReducedMotion } from '../../utils/motion';
+import { useSpringTrack, useSurfaceMotion, type Origin } from '../ui/useSurfaceMotion';
+import { Check, CodeXml, Palette, PenLine, SlidersHorizontal, Sparkles, Type, Waves, X } from 'lucide-react';
 import { desktop, isDesktop, type DataDirInfo } from '../../bridge/tauri';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { isValidAssetsFolderName, resolveCodeFont, resolveProseFont, type CodeBlockStyle, type EditorMode, type FrameRateLimit, type LineEnding, type SystemFont } from '../../types/settings';
 import { SearchableSelect, type SelectOption } from '../ui/SearchableSelect';
 import { RangeSlider, SegmentedControl, ToggleSwitch } from '../ui/Controls';
+import { TypingFeedback } from '../ui/TypingFeedback';
 import { AiSettings } from './AiSettings';
 import { PomodoroSettings } from './PomodoroSettings';
 
 const categories = [
   { id: 'appearance', label: '主题与外观', intro: '选择主题，调整工作区里显示的界面元素。', icon: Palette },
+  { id: 'motion', label: '动效与输入', intro: '调整界面切换的节奏，试试不同的落笔效果。', icon: Waves },
   { id: 'layout', label: '字体与排版', intro: '调整正文的字体、间距和阅读宽度。', icon: Type },
   { id: 'code', label: '代码块', intro: '选择代码的外观和阅读辅助。语言可在每个代码块顶部单独选择。', icon: CodeXml },
   { id: 'writing', label: '编辑器行为', intro: '配置打开、保存和写作辅助。', icon: PenLine },
@@ -52,7 +55,7 @@ const rates: { value: FrameRateLimit; label: string }[] = [
 ];
 
 function MotionSettings() {
-  const frameRateLimit = useSettingsStore((state) => state.settings.frameRateLimit);
+  const { frameRateLimit, motionStyle, typingEffect } = useSettingsStore((state) => state.settings);
   const update = useSettingsStore((state) => state.update);
   const [hz, setHz] = useState<number | null>(null);
   const [reduced, setReduced] = useState(prefersReducedMotion);
@@ -64,10 +67,26 @@ function MotionSettings() {
     query?.addEventListener('change', change);
     return () => { stop.abort(); query?.removeEventListener('change', change); };
   }, []);
-  return <Card title="动效与帧率" description="自动：跟随 WebView 的刷新节奏，不设应用上限。60/30 档仅限制界面过渡与应用平滑滚动。">
-    <SegmentedControl title="界面动效" description={reduced ? '系统已开启减少动态效果。' : hz ? `当前窗口实测约 ${hz} Hz，仅供参考。` : '窗口刷新率取决于系统、显示器和 WebView。'}
-      items={rates} value={frameRateLimit} onChange={(value) => void update({ frameRateLimit: value })} />
-  </Card>;
+  const paused = reduced ? '系统已开启“减少动态效果”，动效已暂停。'
+    : frameRateLimit === 'off' ? '动效已关闭，以下偏好会在重新开启后生效。' : undefined;
+  return <div className="motion-settings">
+    <Card title="界面动效" description={paused}>
+      <SegmentedControl title="动效帧率" description={`自动跟随窗口刷新率${hz ? `（约 ${hz} Hz）` : ''}。限帧适用于弹簧过渡和滚动动效。`}
+        items={rates} value={frameRateLimit} onChange={(value) => void update({ frameRateLimit: value })} />
+      <SegmentedControl title="过渡风格" description={{ subtle: '快速淡入淡出，减少位移。', standard: '面板从按钮展开，关闭时收回原处。', fluid: '弹窗和标签带有回弹，可随时反向切换。' }[motionStyle]}
+        items={[{ value: 'subtle', label: '轻量' }, { value: 'standard', label: '标准' }, { value: 'fluid', label: '细腻' }] as const}
+        value={motionStyle} onChange={value => void update({ motionStyle: value })} />
+    </Card>
+    <Card title="打字效果">
+      <SegmentedControl title="落笔反馈" description="适用于正文和源码。中文选词确认后才显示。"
+        items={[{ value: 'off', label: '关闭' }, { value: 'glow', label: '柔光' }, { value: 'ripple', label: '涟漪' }] as const}
+        value={typingEffect} onChange={value => void update({ typingEffect: value })} />
+      <div className="typing-sample">
+        <textarea className="typing-preview" aria-label="试打区" placeholder="在这里试打，内容不会保存…" spellCheck={false} />
+        <TypingFeedback />
+      </div>
+    </Card>
+  </div>;
 }
 
 function StorageSettings() {
@@ -129,49 +148,43 @@ function FontSetting({ title, description, value, options, onChange }: {
   </div>;
 }
 
-export function SettingsModal({ open, onClose, onExited, initialCategory = 'appearance' }: { open: boolean; onClose: () => void; onExited: () => void; initialCategory?: SettingsCategory }) {
+export function SettingsModal({ open, origin, onClose, onReopen, onExited, initialCategory = 'appearance' }: {
+  open: boolean; origin: RefObject<Origin>; onClose: () => void; onReopen: () => void; onExited: () => void; initialCategory?: SettingsCategory;
+}) {
   const { settings, themes, systemFonts, fontError, loadSystemFonts, update, reset, error } = useSettingsStore();
   const [category, setCategory] = useState<SettingsCategory>(initialCategory);
-  useLayoutEffect(() => { if (open) setCategory(initialCategory); }, [open, initialCategory]);
   const ref = useRef<HTMLDialogElement>(null);
   const pane = useRef<HTMLElement>(null);
   const active = categories.find(({ id }) => id === category) ?? categories[0];
+  const navigation = useSpringTrack<HTMLElement>(categories.indexOf(active));
   const proseFonts = useMemo(() => fontChoices(systemFonts, settings.fontFamily, false), [systemFonts, settings.fontFamily]);
   const codeFonts = useMemo(() => fontChoices(systemFonts, settings.codeFontFamily, true), [systemFonts, settings.codeFontFamily]);
   const fontStatus = fontError ? '暂时无法读取本机字体，仍可跟随系统。'
     : systemFonts === null ? '正在读取字体…' : !isDesktop ? '浏览器预览仅提供示例字体。'
       : systemFonts.length === 0 ? '没有读取到本机字体，仍可跟随系统。' : null;
-  const exitRef = useRef(onExited);
-  useLayoutEffect(() => { exitRef.current = onExited; }, [onExited]);
   useLayoutEffect(() => {
     const dialog = ref.current;
+    dialog?.showModal();
+    dialog?.focus({ preventScroll: true });
     return () => dialog?.close();
   }, []);
-  useLayoutEffect(() => {
-    const dialog = ref.current;
-    if (open) {
-      if (dialog && !dialog.open) {
-        dialog.showModal();
-        dialog.focus({ preventScroll: true });
-      }
-      return;
-    }
-    const finish = () => { dialog?.close(); exitRef.current(); };
-    if (!dialog?.open || effectiveFrameRateLimit(settings.frameRateLimit) === 'off') { finish(); return; }
-    const timer = window.setTimeout(finish, 190);
-    return () => window.clearTimeout(timer);
-  }, [open, settings.frameRateLimit]);
+  useSurfaceMotion(ref, origin, open, onExited);
   useEffect(() => { if (category === 'layout' || category === 'code') void loadSystemFonts(); }, [category, loadSystemFonts]);
 
   return <dialog ref={ref} className="settings-modal" data-closing={!open} aria-labelledby="settings-heading" tabIndex={-1}
-    onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => {
+      if (event.target !== event.currentTarget) return;
+      if (open) return onClose();
+      const rect = origin.current instanceof HTMLElement && origin.current.getBoundingClientRect();
+      if (rect && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) onReopen();
+    }}>
     <div className="settings-shell" inert={!open}>
       <header className="settings-header">
         <div className="settings-brand"><SlidersHorizontal size={18} aria-hidden="true" /><h2 id="settings-heading">写作设置</h2></div>
         <button className="icon-button" aria-label="关闭设置" onClick={onClose}><X size={18} /></button>
       </header>
       <div className="settings-body">
-        <nav aria-label="设置类别">
+        <nav aria-label="设置类别" ref={navigation}>
           {categories.map(({ id, label, icon: Icon }) => <button key={id} type="button" aria-pressed={category === id}
             onClick={() => { if (pane.current) pane.current.scrollTop = 0; setCategory(id); }}><Icon size={16} aria-hidden="true" /><span>{label}</span></button>)}
         </nav>
@@ -200,8 +213,8 @@ export function SettingsModal({ open, onClose, onExited, initialCategory = 'appe
               <ToggleSwitch title="每日写作名言" description="在侧栏底部展示离线名言，可换一句或插入引用。" checked={settings.showDailyQuote} onChange={(showDailyQuote) => void update({ showDailyQuote })} />
               <ToggleSwitch title="显示状态栏" description="在窗口底部显示字数和主题切换。" checked={settings.showStatusBar} onChange={(showStatusBar) => void update({ showStatusBar })} />
             </Card>
-            <MotionSettings />
           </>}
+          {category === 'motion' && <MotionSettings />}
           {category === 'layout' && <Card title="正文排版">
             <FontSetting title="正文字体" description={fontStatus ?? '跟随系统，或从本机字体中选择。'} value={settings.fontFamily} options={proseFonts}
               onChange={(fontFamily) => void update({ fontFamily })} />

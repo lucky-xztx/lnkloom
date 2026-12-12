@@ -25,7 +25,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { EditorContextMenu, type MenuPoint } from './EditorContextMenu';
 import { useEditorStore } from '../../stores/useEditorStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
-import { htmlToMarkdown, isOutOfScopeLocalImageSrc, markdownToHtml, richTextSupported } from '../../utils/markdownCodec';
+import { TypingFeedback } from '../ui/TypingFeedback';
+import { useRetained } from '../ui/useSurfaceMotion';
+import { htmlToMarkdown, isOutOfScopeLocalImageSrc, markdownToHtml, richTextIssue } from '../../utils/markdownCodec';
 import { smoothScrollElementTo } from '../../utils/motion';
 import { createIncrementalHighlightPlugin } from '../../utils/incrementalHighlight';
 import { computeRichMetrics } from '../../utils/docMetrics';
@@ -33,7 +35,7 @@ import { createRichSearchPlugin } from '../../utils/richSearchPlugin';
 import { FindReplaceBar, type FindRequest } from './FindReplaceBar';
 import { richFormatExtensions } from './extensions/RichExtensions';
 
-interface FindProps { find?: FindRequest | null; closeFind?: () => void; openAiLayout?: () => void }
+interface FindProps { find?: FindRequest | null; closeFind?: () => void; openAiLayout?: (from?: DOMRect) => void }
 const searchDecorations = Extension.create({
   name: 'inkloomFind',
   addProseMirrorPlugins() { return [createRichSearchPlugin()]; },
@@ -246,6 +248,8 @@ function menuKey(event: KeyboardEvent) {
 
 function RichEditor({ find, closeFind, openAiLayout }: FindProps) {
   const [menu, setMenu] = useState<MenuPoint | null>(null);
+  const [point, releaseMenu] = useRetained(menu);
+  const [request, releaseFind] = useRetained(find ?? null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const [initial] = useState(() => markdownToHtml(useEditorStore.getState().content, true));
   const editingLocked = useEditorStore((state) => state.editingLocked);
@@ -321,8 +325,9 @@ function RichEditor({ find, closeFind, openAiLayout }: FindProps) {
       if (tr.docChanged) editor.view.dispatch(tr.setMeta('inkloomInternalPromote', true).setMeta('addToHistory', false));
     }, (markdown) => {
       if (editor.isDestroyed || !editor.isEditable || editor.view.composing) return false;
-      if (!richTextSupported(markdown)) {
-        useEditorStore.getState().showFeedback('这段内容不能无损插入，请在源码模式编辑。');
+      const issue = richTextIssue(markdown);
+      if (issue) {
+        useEditorStore.getState().showFeedback(`${issue}。请修改后再插入。`);
         return false;
       }
       return editor.chain().focus().insertContent(markdownToHtml(markdown, true)).run();
@@ -371,14 +376,16 @@ function RichEditor({ find, closeFind, openAiLayout }: FindProps) {
     setMenu({ x: rect.left, y: rect.bottom });
   }
   return <>
-    {find && closeFind && editor && <FindReplaceBar request={find} onClose={closeFind} editor={editor} />}
+    {request && closeFind && editor && <FindReplaceBar request={request} open={!!find} onExited={releaseFind} onClose={closeFind} editor={editor} />}
     <EditorScroll><EditorContent editor={editor} className="rich-editor ink-panel-in" onContextMenu={openMenu} onKeyDown={openKeyboardMenu} /></EditorScroll>
-    {editor && menu && !editingLocked && <EditorContextMenu point={menu} target={{ editor }} onClose={closeMenu} onEditLink={editLink} onAiLayout={openAiLayout} onPasteRich={pasteRichClipboard} />}
+    {editor && point && !editingLocked && <EditorContextMenu point={point} open={!!menu} onExited={releaseMenu} target={{ editor }} onClose={closeMenu} onEditLink={editLink} onAiLayout={openAiLayout} onPasteRich={pasteRichClipboard} />}
   </>;
 }
 
 function SourceEditor({ find, closeFind, openAiLayout }: FindProps) {
   const [menu, setMenu] = useState<MenuPoint | null>(null);
+  const [point, releaseMenu] = useRetained(menu);
+  const [request, releaseFind] = useRetained(find ?? null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const [textarea, setTextarea] = useState<HTMLTextAreaElement | null>(null);
   const editingLocked = useEditorStore((state) => state.editingLocked);
@@ -403,13 +410,13 @@ function SourceEditor({ find, closeFind, openAiLayout }: FindProps) {
   }
 
   return <>
-    {find && closeFind && textarea && <FindReplaceBar request={find} onClose={closeFind} textarea={textarea} />}
+    {request && closeFind && textarea && <FindReplaceBar request={request} open={!!find} onExited={releaseFind} onClose={closeFind} textarea={textarea} />}
     <EditorScroll><textarea ref={setTextarea} id="inkloom-source" className="source-editor ink-panel-in" value={content} readOnly={editingLocked} aria-label="Markdown 源码编辑区"
       placeholder="写下第一句话…" spellCheck={spellCheck}
       onCompositionStart={(event) => { event.currentTarget.dataset.composing = 'true'; }}
       onCompositionEnd={(event) => { delete event.currentTarget.dataset.composing; }} onChange={(event) => setContent(event.currentTarget.value)} onKeyDown={sourceKey}
       onContextMenu={(event) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }); }} /></EditorScroll>
-    {textarea && menu && !editingLocked && <EditorContextMenu point={menu} target={{ textarea }} onClose={closeMenu} onEditLink={editLink} onAiLayout={openAiLayout} />}
+    {textarea && point && !editingLocked && <EditorContextMenu point={point} open={!!menu} onExited={releaseMenu} target={{ textarea }} onClose={closeMenu} onEditLink={editLink} onAiLayout={openAiLayout} />}
   </>;
 }
 
@@ -418,6 +425,7 @@ function EditorScroll({ children }: { children: ReactNode }) {
   const typewriterMode = useSettingsStore((state) => state.settings.typewriterMode);
   return <section className={`editor-scroll${focusMode ? ' focus-mode' : ''}${typewriterMode ? ' typewriter-mode' : ''}`} aria-label="文档">
     {children}
+    <TypingFeedback />
   </section>;
 }
 

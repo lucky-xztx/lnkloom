@@ -14,6 +14,8 @@ export const aiDefaults = {
 export type EditorMode = 'rich' | 'source';
 export type LineEnding = 'preserve' | 'lf' | 'crlf';
 export type FrameRateLimit = 'auto' | '60' | '30' | 'off';
+export type MotionStyle = 'subtle' | 'standard' | 'fluid';
+export type TypingEffect = 'off' | 'glow' | 'ripple';
 
 export function normalizeThemeId(id: string): string {
   if (id === 'miuix-liquid') return 'liquid-glass';
@@ -82,6 +84,8 @@ export interface AppSettings {
   imageInsertStrategy: string;
   assetsFolderName: string;
   frameRateLimit: FrameRateLimit;
+  motionStyle: MotionStyle;
+  typingEffect: TypingEffect;
   tempDataDir: string;
   aiProvider: AiProvider;
   aiBaseUrl: string;
@@ -109,6 +113,7 @@ export const defaultSettings: AppSettings = {
   autoSave: false, autoSaveDelayMs: 800, spellCheck: false, typewriterMode: false,
   focusMode: false, tabSize: 2, lineEnding: 'preserve',
   imageInsertStrategy: 'relative', assetsFolderName: 'assets', frameRateLimit: 'auto', tempDataDir: '',
+  motionStyle: 'standard', typingEffect: 'off',
   aiProvider: 'openai', aiBaseUrl: '', aiModel: '', aiDefaultPreset: 'auto', aiCustomPrompt: '',
   pomodoroFocusMinutes: 25, pomodoroShortBreakMinutes: 5, pomodoroLongBreakMinutes: 15,
   pomodoroLongBreakInterval: 4, pomodoroAutoStartBreak: false, pomodoroAutoStartFocus: false,
@@ -121,6 +126,8 @@ export function normalizeFeatureSettings(settings: AppSettings): AppSettings {
   const text = (value: unknown, max: number) => typeof value === 'string' ? [...value.trim()].slice(0, max).join('') : '';
   return {
     ...settings,
+    motionStyle: settings.motionStyle === 'subtle' || settings.motionStyle === 'fluid' ? settings.motionStyle : 'standard',
+    typingEffect: settings.typingEffect === 'glow' || settings.typingEffect === 'ripple' ? settings.typingEffect : 'off',
     aiProvider: settings.aiProvider === 'claude' ? 'claude' : 'openai',
     aiBaseUrl: text(settings.aiBaseUrl, 2048), aiModel: text(settings.aiModel, 200),
     aiDefaultPreset: Object.hasOwn(aiPresets, settings.aiDefaultPreset) ? settings.aiDefaultPreset : 'auto',

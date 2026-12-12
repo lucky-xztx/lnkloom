@@ -47,6 +47,8 @@ pub struct AppSettings {
     pub image_insert_strategy: String,
     pub assets_folder_name: String,
     pub frame_rate_limit: String,
+    pub motion_style: String,
+    pub typing_effect: String,
     pub temp_data_dir: String,
     pub ai_provider: String,
     pub ai_base_url: String,
@@ -93,6 +95,8 @@ impl Default for AppSettings {
             image_insert_strategy: "relative".into(),
             assets_folder_name: "assets".into(),
             frame_rate_limit: "auto".into(),
+            motion_style: "standard".into(),
+            typing_effect: "off".into(),
             temp_data_dir: String::new(),
             ai_provider: "openai".into(),
             ai_base_url: String::new(),
@@ -149,6 +153,12 @@ impl AppSettings {
         }
         if !matches!(self.frame_rate_limit.as_str(), "auto" | "60" | "30" | "off") {
             self.frame_rate_limit = "auto".into();
+        }
+        if !matches!(self.motion_style.as_str(), "subtle" | "standard" | "fluid") {
+            self.motion_style = "standard".into();
+        }
+        if !matches!(self.typing_effect.as_str(), "off" | "glow" | "ripple") {
+            self.typing_effect = "off".into();
         }
         self.temp_data_dir = self.temp_data_dir.trim().into();
         if !matches!(self.ai_provider.as_str(), "openai" | "claude") {

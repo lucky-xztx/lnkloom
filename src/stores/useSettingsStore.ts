@@ -82,6 +82,7 @@ export async function applySettings(settings: AppSettings): Promise<void> {
   }
   const motion = normalizeFrameRateLimit(settings.frameRateLimit);
   if (root.dataset.motion !== motion) applyMotionSettings(motion);
+  if (root.dataset.motionStyle !== settings.motionStyle) root.dataset.motionStyle = settings.motionStyle;
   const variables = {
     '--ink-font-family': resolveProseFont(settings.fontFamily), '--ink-code-font': resolveCodeFont(settings.codeFontFamily),
     '--ink-font-size': `${settings.fontSize}px`, '--ink-line-height': String(settings.lineHeight),
