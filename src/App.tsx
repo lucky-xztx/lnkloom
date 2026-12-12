@@ -10,14 +10,13 @@ import { FileExportMenu } from './components/Window/FileExportMenu';
 import { Sidebar } from './components/Sidebar/Sidebar';
 import { StatusBar } from './components/StatusBar/StatusBar';
 import { useWindowMaximized, WindowControls } from './components/Window/WindowControls';
-import type { SettingsCategory } from './components/Settings/SettingsModal';
+import SettingsModal, { type SettingsCategory } from './components/Settings/SettingsModal';
 import type { Origin } from './components/ui/useSurfaceMotion';
 import { useEditorStore, type LayoutSnapshot } from './stores/useEditorStore';
 import { useSettingsStore, watchTransparencyPreference } from './stores/useSettingsStore';
 import { shortcut } from './utils/shortcut';
 
 const AiLayoutModal = lazy(() => import('./components/Editor/AiLayoutModal'));
-const SettingsModal = lazy(() => import('./components/Settings/SettingsModal'));
 
 function useAutoSave() {
   // Subscribe here without rerendering App on every source character or idle rich-text sync.
@@ -39,8 +38,7 @@ function useAutoSave() {
 }
 
 export default function App() {
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsPresented, setSettingsPresented] = useState(false);
+  const [settingsPhase, setSettingsPhase] = useState<'open' | 'closing' | null>(null);
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('appearance');
   const [layout, setLayout] = useState<LayoutSnapshot | null>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
@@ -50,20 +48,19 @@ export default function App() {
   const openSettings = (origin: Origin, category: SettingsCategory = 'appearance') => {
     settingsOrigin.current = origin;
     setSettingsCategory(category);
-    setSettingsOpen(true);
+    setSettingsPhase('open');
   };
   const openAiLayout = useCallback((from?: DOMRect) => {
     const { documentId, mode, path, busy, editingLocked, flushRichContent } = useEditorStore.getState();
-    if (busy || editingLocked || settingsOpen || settingsPresented) return;
+    if (busy || editingLocked || settingsPhase) return;
     layoutOrigin.current = from ?? layoutButton.current;
     setLayout({ documentId, mode, path, content: flushRichContent() });
-  }, [settingsOpen, settingsPresented]);
+  }, [settingsPhase]);
   const [find, setFind] = useState<FindRequest | null>(null);
   const findButton = useRef<HTMLButtonElement>(null);
   const [workspaceSearch, setWorkspaceSearch] = useState<WorkspaceSearchRequest | null>(null);
   const closeFind = useCallback(() => setFind(null), []);
   const openFind = useCallback((replace: boolean) => setFind((previous) => ({ replace, revision: (previous?.revision ?? 0) + 1, origin: findButton })), []);
-  useEffect(() => { if (settingsOpen) setSettingsPresented(true); }, [settingsOpen]);
   const editor = useEditorStore(useShallow(({ path, dirty, busy, editingLocked, mode, notice, feedback, newDocument, openDocument, save, setMode, clearNotice }) =>
     ({ path, dirty, busy, editingLocked, mode, notice, feedback, newDocument, openDocument, save, setMode, clearNotice })));
   const { showSidebar, showStatusBar, error, update } = useSettingsStore(useShallow(({ settings, error, update }) =>
@@ -105,11 +102,11 @@ export default function App() {
       if (key === ',' && !event.shiftKey) {
         event.preventDefault();
         if (event.repeat) return;
-        if (!settingsOpen && !settingsPresented) openSettings(settingsButton.current);
-        else setSettingsOpen(open => !open);
+        if (!settingsPhase) openSettings(settingsButton.current);
+        else setSettingsPhase(settingsPhase === 'open' ? 'closing' : 'open');
         return;
       }
-      if (settingsOpen || settingsPresented) return;
+      if (settingsPhase) return;
       if (isDesktop && !event.shiftKey && (key === 'n' || key === 'o')) {
         event.preventDefault();
         if (!event.repeat) {
@@ -134,7 +131,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
-  }, [settingsOpen, settingsPresented, layout, openFind, openAiLayout]);
+  }, [settingsPhase, layout, openFind, openAiLayout]);
 
   return <div className="app-shell" data-desktop={isDesktop} data-maximized={maximized}>
     <header className="app-header" data-tauri-drag-region="deep">
@@ -172,9 +169,7 @@ export default function App() {
     {layout && <Suspense fallback={null}>
       <AiLayoutModal snapshot={layout} origin={layoutOrigin} onClose={() => setLayout(null)} onOpenAiSettings={() => { setLayout(null); openSettings(settingsButton.current, 'ai'); }} />
     </Suspense>}
-    {(settingsOpen || settingsPresented) && <Suspense fallback={null}>
-      <SettingsModal open={settingsOpen} origin={settingsOrigin} initialCategory={settingsCategory} onClose={() => setSettingsOpen(false)}
-        onReopen={() => setSettingsOpen(true)} onExited={() => setSettingsPresented(false)} />
-    </Suspense>}
+    {settingsPhase && <SettingsModal open={settingsPhase === 'open'} origin={settingsOrigin} initialCategory={settingsCategory}
+      onClose={() => setSettingsPhase('closing')} onReopen={() => setSettingsPhase('open')} onExited={() => setSettingsPhase(null)} />}
   </div>;
 }

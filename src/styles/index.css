@@ -13,12 +13,17 @@
 ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-thumb { border-radius: var(--ink-pill-radius); background: transparent; border: 1px solid transparent; background-clip: content-box; }
-[data-scrolling] { --ink-scroll-opacity: 1; --ink-thumb: color-mix(in srgb, var(--ink-fg) calc(27% * var(--ink-scroll-opacity)), transparent); }
-[data-scrolling]::-webkit-scrollbar-thumb { background-color: var(--ink-thumb); }
+/* Only the thumb needs each fade sample, not the entire document subtree. */
+@property --ink-scroll-opacity { syntax: '<number>'; inherits: false; initial-value: 1; }
+[data-scrolling] { --ink-scroll-opacity: 1; }
+[data-scrolling]::-webkit-scrollbar-thumb {
+  --ink-scroll-opacity: inherit;
+  background-color: color-mix(in srgb, var(--ink-fg) calc(27% * var(--ink-scroll-opacity)), transparent);
+}
 [data-scrolling]::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--ink-fg) calc(44% * var(--ink-scroll-opacity)), transparent); }
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width: thin; scrollbar-color: transparent transparent; }
-  [data-scrolling] { scrollbar-color: var(--ink-thumb) transparent; }
+  [data-scrolling] { scrollbar-color: color-mix(in srgb, var(--ink-fg) calc(27% * var(--ink-scroll-opacity)), transparent) transparent; }
 }
 body { margin: 0; }
 button { cursor: pointer; }
@@ -81,14 +86,13 @@ svg { flex-shrink: 0; }
 .accent-button { padding-inline: 14px; background: var(--ink-accent-button-bg, var(--ink-accent)); color: var(--ink-accent-text); font-weight: 600; }
 .accent-button:hover:enabled { background: color-mix(in srgb, var(--ink-accent-button-bg, var(--ink-accent)) 90%, var(--ink-fg)); }
 .app-main { display: flex; min-height: 0; }
-.sidebar-shell { --sidebar-size: var(--ink-sidebar-width); --reveal: max(0, var(--ink-position, 1)); position: relative; display: flex; flex: none; width: calc((var(--sidebar-size) + var(--ink-gutter)) * var(--reveal)); overflow: clip; }
+.sidebar-shell { --sidebar-size: var(--ink-sidebar-width); position: relative; display: flex; flex: none; width: calc(var(--sidebar-size) + var(--ink-gutter)); overflow: clip; }
+.sidebar-shell[data-open='false'] { margin-inline-end: calc(-1 * (var(--sidebar-size) + var(--ink-gutter))); transform: translateX(-100%); opacity: 0; }
 .sidebar {
   container: sidebar / size;
   display: flex; flex-direction: column; gap: var(--ink-gutter); width: var(--sidebar-size); flex: none;
   border: 1px solid var(--ink-glass-border); border-radius: var(--ink-panel-radius);
   margin: var(--ink-gutter) 0 var(--ink-gutter) var(--ink-gutter); padding: 10px; font-size: 13px;
-  translate: calc((100% + var(--ink-gutter)) * (var(--reveal) - 1)) 0;
-  opacity: min(1, var(--reveal) * 2);
 }
 .sidebar-shell[data-resizing='true'] { user-select: none; }
 .sidebar-resizer { position: absolute; z-index: 1; inset: var(--ink-gutter) 0 var(--ink-gutter) auto; width: 7px; cursor: col-resize; touch-action: none; border-radius: var(--ink-pill-radius); }
@@ -127,7 +131,7 @@ svg { flex-shrink: 0; }
 .file-entry::before { content: ''; flex: 0 0 13px; }
 .file-entry, .outline button { transition: background-color var(--ink-duration) var(--ink-ease); }
 .outline button { justify-content: space-between; }
-.editor-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; margin: var(--ink-gutter); border: 1px solid var(--ink-glass-border); border-radius: var(--ink-panel-radius); overflow: hidden; background: var(--ink-editor-bg); }
+.editor-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; margin: var(--ink-gutter); border: 1px solid var(--ink-glass-border); border-radius: var(--ink-panel-radius); overflow: hidden; background: var(--ink-editor-bg); transform-origin: left center; }
 :root:is([data-theme='liquid-glass'], [data-theme='liquid-glass-dark']) .editor-pane { background: var(--ink-surface); }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root:is([data-theme='liquid-glass'], [data-theme='liquid-glass-dark']) .editor-pane { background: var(--ink-editor-bg); -webkit-backdrop-filter: var(--ink-blur); backdrop-filter: var(--ink-blur); }
@@ -190,7 +194,15 @@ svg { flex-shrink: 0; }
 .settings-modal, .ai-layout-modal { position: fixed; inset: 0; margin: auto; padding: 0; overflow: hidden; border-radius: var(--ink-modal-radius); font-size: 13px; }
 .settings-modal { width: min(860px, 92vw); height: min(640px, 88vh); max-height: 88vh; }
 :is(.settings-modal, .ai-layout-modal):focus { outline: none; }
-:is(.settings-modal, .ai-layout-modal)::backdrop { background: #101b3447; opacity: var(--ink-dim, 1); }
+:is(.settings-modal, .ai-layout-modal)::backdrop { background: #101b3447; }
+/* A scaled backdrop filter resamples most of the window on every frame.
+   Keep the sheen, but tint the large dialogs locally instead. */
+:root:is([data-theme='liquid-glass'], [data-theme='liquid-glass-dark'], [data-theme='apple-glass'], [data-theme='apple-glass-dark']) :is(.settings-modal, .ai-layout-modal) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: color-mix(in srgb, var(--ink-bg) 55%, var(--ink-surface));
+  box-shadow: var(--ink-liquid-rim), 0 8px 24px #050e2426;
+}
 .settings-shell { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .settings-header, .settings-footer, .ai-layout-header, .ai-layout-footer { display: flex; flex: none; align-items: center; gap: 10px; padding: 12px var(--ink-dialog-padding); }
 .settings-header, .ai-layout-header { border-bottom: 1px solid var(--ink-border); }
@@ -474,7 +486,7 @@ input[type="checkbox"] { accent-color: var(--ink-accent-ink); }
       &::before {
         content: ''; position: absolute; inset: 0; grid-area: 1 / 1 / 2 / 2; z-index: -1;
         border-radius: var(--ink-control-radius); background: var(--ink-tab-active-bg); box-shadow: var(--ink-tab-active-shadow);
-        translate: calc((100% + 3px) * var(--ink-position)) 0;
+        transform: translateX(calc((100% + 3px) * var(--ink-position)));
       }
       & button[aria-pressed='true'], & input:checked + span { background: transparent; box-shadow: none; }
     }
@@ -483,7 +495,7 @@ input[type="checkbox"] { accent-color: var(--ink-accent-ink); }
       &::before {
         content: ''; position: absolute; inset: 12px 10px auto; height: 36px; z-index: -1;
         border-radius: var(--ink-control-radius); background: var(--ink-accent-soft);
-        translate: 0 calc((100% + 4px) * var(--ink-position));
+        transform: translateY(calc((100% + 4px) * var(--ink-position)));
       }
       & button { height: 36px; }
       & button[aria-pressed='true'] { background: transparent; }

@@ -4,6 +4,7 @@ export const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-
 export const effectiveFrameRateLimit = (limit: FrameRateLimit) => prefersReducedMotion() ? 'off' : limit;
 export function applyMotionSettings(limit: FrameRateLimit) {
   document.documentElement.dataset.motion = limit;
+  if (limit === 'off') document.dispatchEvent(new Event('inkloom:motion-off'));
   try { localStorage.setItem('inkloom.startup.motion', limit); } catch { /* startup hint only */ }
 }
 

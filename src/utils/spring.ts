@@ -16,43 +16,84 @@ export function advanceSpring(state: SpringState, target: number, seconds: numbe
   state.velocity = envelope * (state.velocity * cos - (decay * state.velocity + frequency * frequency * offset) * sin);
 }
 
-export function driveSpring(
-  state: SpringState, target: number, paint: (position: number) => void,
+export interface SpringLayer {
+  element: HTMLElement;
+  pseudoElement?: '::before' | '::backdrop';
+  frame: (position: number) => Keyframe;
+}
+
+// Sample the solution once. Transform and opacity can then run on the
+// compositor, even when the editor's main thread is busy.
+export function animateSpring(
+  state: SpringState, target: number, layers: SpringLayer[],
   { style, speed = 1, closing = false, done }: { style: MotionStyle; speed?: number; closing?: boolean; done?: () => void },
 ) {
-  const limit = () => effectiveFrameRateLimit(normalizeFrameRateLimit(document.documentElement.dataset.motion));
-  const finish = () => {
+  function settle() {
     state.position = target;
     state.velocity = 0;
-    paint(target);
     done?.();
-  };
-  if (limit() === 'off' || (state.position === target && !state.velocity)) {
-    finish();
-    return;
   }
+  if (!layers[0]?.element.animate || (state.position === target && !state.velocity)) return settle();
+  const rate = effectiveFrameRateLimit(normalizeFrameRateLimit(document.documentElement.dataset.motion));
+  if (rate === 'off') return settle();
   const fluid = style === 'fluid';
   const frequency = speed * (style === 'subtle' ? 50 : closing ? 23 : fluid ? 19 : 24);
   const damping = style === 'subtle' ? .995 : closing ? .82 : fluid ? .72 : .86;
-  let previous = performance.now();
-  let frame: number;
-  function tick(now: number) {
-    const rate = limit();
-    if (rate === 'off') return finish();
-    const interval = rate === 'auto' ? 0 : 1000 / Number(rate);
-    if (now > previous && now - previous + .35 >= interval) {
-      // A slow first paint must not consume the entire opening motion.
-      const elapsed = now - previous;
-      const step = elapsed > 500 ? elapsed : Math.min(elapsed, Math.max(interval, 32));
-      advanceSpring(state, target, step / 1000, frequency, damping);
-      previous = now;
-      if ((closing && state.position <= 0) ||
-          (Math.abs(state.position - target) < .001 && Math.abs(state.velocity) < .025)) return finish();
-      paint(state.position);
-    }
-    frame = requestAnimationFrame(tick);
+  const step = 1 / (rate === 'auto' ? 120 : Number(rate));
+  const sample = { ...state };
+  const positions = [sample.position];
+  while (positions.length * step < 1) {
+    advanceSpring(sample, target, step, frequency, damping);
+    if ((closing && sample.position <= 0) ||
+        (Math.abs(sample.position - target) < .001 && Math.abs(sample.velocity) < .025)) break;
+    positions.push(sample.position);
   }
-  paint(state.position);
-  frame = requestAnimationFrame(tick);
-  return () => cancelAnimationFrame(frame);
+  positions.push(target);
+  const duration = (positions.length - 1) * step * 1000;
+  const animations = layers.map(({ element, pseudoElement, frame }) => {
+    const frames = positions.map(position => {
+      const value = frame(position);
+      if (rate !== 'auto') value.easing = 'steps(1, end)';
+      return value;
+    });
+    return element.animate(frames, { duration, fill: 'both', pseudoElement });
+  });
+  const primary = animations[0];
+  const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let active = true;
+  function detach() {
+    active = false;
+    primary.onfinish = null;
+    preference?.removeEventListener?.('change', finish);
+    document.removeEventListener('inkloom:motion-off', finish);
+  }
+  function cancel() {
+    for (const animation of animations) animation.cancel();
+  }
+  function finish() {
+    if (!active) return;
+    detach();
+    // Keep an exiting surface invisible until React commits the unmount.
+    if (closing && done) {
+      for (const animation of animations) animation.finish();
+    } else cancel();
+    settle();
+  }
+  primary.onfinish = finish;
+  preference?.addEventListener?.('change', finish);
+  document.addEventListener('inkloom:motion-off', finish);
+  return () => {
+    if (!active) return cancel();
+    // Sample the playback clock, not the wall clock: the first composite
+    // may have been delayed. Keep the velocity when reversing direction.
+    const elapsed = Number(primary.currentTime ?? 0) / 1000;
+    if (elapsed >= duration / 1000) {
+      state.position = target;
+      state.velocity = 0;
+    } else {
+      advanceSpring(state, target, rate === 'auto' ? elapsed : Math.floor(elapsed / step) * step, frequency, damping);
+    }
+    detach();
+    cancel();
+  };
 }

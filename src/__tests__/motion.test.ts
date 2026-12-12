@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { animateWithFrameCap, measureDisplayRefreshRate, watchScrollbars } from '../utils/motion';
-import { advanceSpring, driveSpring } from '../utils/spring';
+import { advanceSpring, animateSpring } from '../utils/spring';
 
 let scheduled = new Map<number, FrameRequestCallback>();
 let id = 0;
@@ -36,23 +36,32 @@ describe('可打断的弹簧过渡', () => {
   it('中途折返继承速度，旧回调不会卸载重新打开的面板', () => {
     const state = { position: 0, velocity: 0 };
     const exit = vi.fn();
-    const paint = vi.fn();
-    let now = performance.now();
-    const first = driveSpring(state, 1, paint, { style: 'fluid' });
-    advance(now + 24); advance(now + 48); advance(now + 72);
+    const element = document.createElement('div');
+    const layers = [{ element, frame: (opacity: number) => ({ opacity }) }];
+    const plays: { currentTime: number; cancel: () => void; onfinish: (() => void) | null; frames: Keyframe[] }[] = [];
+    element.animate = vi.fn((frames: Keyframe[]) => {
+      const play = { currentTime: 0, cancel: vi.fn(), onfinish: null, frames };
+      plays.push(play);
+      return play;
+    }) as unknown as HTMLElement['animate'];
+    const first = animateSpring(state, 1, layers, { style: 'fluid' });
+    plays[0].currentTime = 72;
     first?.();
     const mid = { ...state };
-    now = performance.now();
-    const close = driveSpring(state, 0, paint, { style: 'fluid', closing: true, done: exit });
-    expect(state).toEqual(mid);
-    advance(now + 8);
-    expect(state.position).toBeGreaterThan(mid.position);
-    for (let t = 16; t <= 96; t += 8) advance(now + t);
-    expect(state.position).toBeLessThan(mid.position);
+    expect(mid.position).toBeGreaterThan(0);
+    expect(mid.position).toBeLessThan(1);
+    const close = animateSpring(state, 0, layers, { style: 'fluid', closing: true, done: exit });
+    expect(plays[1].frames[0].opacity).toBe(mid.position);
+    expect(plays[1].frames[1].opacity).toBeGreaterThan(mid.position);
+    const staleFinish = plays[1].onfinish;
+    plays[1].currentTime = 96;
     close?.();
-    now = performance.now();
-    driveSpring(state, 1, paint, { style: 'fluid' });
-    for (let t = 0; t <= 900; t += 16) advance(now + t);
+    expect(state.position).toBeLessThan(mid.position);
+    expect(plays[1].cancel).toHaveBeenCalledOnce();
+    animateSpring(state, 1, layers, { style: 'fluid' });
+    staleFinish?.();
+    document.dispatchEvent(new Event('inkloom:motion-off'));
+    expect(plays[2].cancel).toHaveBeenCalledOnce();
     expect(exit).not.toHaveBeenCalled();
     expect(state).toEqual({ position: 1, velocity: 0 });
     expect(scheduled.size).toBe(0);

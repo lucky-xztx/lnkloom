@@ -156,7 +156,7 @@ export function SettingsModal({ open, origin, onClose, onReopen, onExited, initi
   const ref = useRef<HTMLDialogElement>(null);
   const pane = useRef<HTMLElement>(null);
   const active = categories.find(({ id }) => id === category) ?? categories[0];
-  const navigation = useSpringTrack<HTMLElement>(categories.indexOf(active));
+  const navigation = useSpringTrack<HTMLElement>(categories.indexOf(active), 'nav');
   const proseFonts = useMemo(() => fontChoices(systemFonts, settings.fontFamily, false), [systemFonts, settings.fontFamily]);
   const codeFonts = useMemo(() => fontChoices(systemFonts, settings.codeFontFamily, true), [systemFonts, settings.codeFontFamily]);
   const fontStatus = fontError ? '暂时无法读取本机字体，仍可跟随系统。'
